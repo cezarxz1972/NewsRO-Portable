@@ -29,7 +29,15 @@ async function launch() {
   if (!page) throw new Error('No NewsRO page in WebView2');
   page.setDefaultTimeout(20000);
   page.on('pageerror', (e) => errors.push(`exception: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/Failed to load resource/.test(t)) return;
+    // Console noise from a third-party video embed (frame-src https:), not NewsRO's own interface.
+    if (/^https?:/.test(m.location().url || '')) return;
+    if (/unload is not allowed/.test(t)) return;
+    errors.push(`console: ${t}`);
+  });
 }
 
 async function quit() {
