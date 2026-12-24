@@ -185,6 +185,27 @@ await check('Briefing', async () => {
   return `${await page.locator('.brief-item').count()} items`;
 });
 
+// Before the searches: after three deep ones in a minute ProTV asks test machines for its check.
+for (const [year, address] of [
+  [2019, 'https://stirileprotv.ro/show-buzz/entertainment/vedeta-care-a-furat-toate-privirile-la-festivalul-de-film-de-la-cannes.html'],
+  [2021, 'https://stirileprotv.ro/stiri/actualitate/tragedie-pe-drumul-european-584-in-apropiere-de-braila-doi-barbati-si-au-pierdut-viata.html'],
+]) {
+  await check(`ProTV report from ${year} plays`, async () => {
+    await page.keyboard.press('Control+Shift+O');
+    await page.fill('#link-address', address);
+    await page.click('#sheet .btn.primary');
+    await page.waitForFunction((u) => state.reader?.content && state.reader.article.url.includes(u), address.split('/').at(-1), { timeout: 30000 });
+    try {
+      need(await page.locator('#play-btn').count(), 'no video found on the page');
+      await page.click('#play-btn');
+      const ran = await page.waitForFunction(() => document.querySelector('#player video')?.currentTime > 1, null, { timeout: 25000 }).then(() => true, () => false);
+      await shot(`protv-${year}`);
+      need(ran, (await page.locator('#player iframe').count()) ? "outlet's player shown instead" : `did not start: ${await page.textContent('#video-note')}`);
+      return 'native player';
+    } finally { await closeReader(); }
+  }, { required: false });
+}
+
 /** Fills the search box and waits until the archives were read as far as this search goes. */
 async function searchFor(text) {
   await page.keyboard.press('Control+k');
@@ -231,34 +252,6 @@ await check('Everything a journalist signed', async () => {
   await shot('autor');
   need(r.found > 20, told(r));
   return told(r);
-}, { required: false });
-
-await check('Old ProTV reports play', async () => {
-  // The oldest reports of the journalist just searched.
-  await page.selectOption('#search-sort', 'oldest');
-  await page.waitForFunction(() => search.sort === 'oldest' && search.data?.articles.length, null, { timeout: 20000 });
-  await sleep(1500);
-  const old = await page.evaluate(() => search.data.articles.filter((a) => a.source === 'protv' && a.hasVideo).slice(0, 4));
-  need(old.length, 'no old report with video');
-  const why = [];
-  let played = 0;
-  for (const a of old) {
-    await page.evaluate((x) => { remember(x); openArticle(x.id); }, a);
-    await page.waitForFunction(() => state.reader?.content, null, { timeout: 20000 });
-    let how = 'no video found on the page';
-    if (await page.locator('#play-btn').count()) {
-      await page.click('#play-btn');
-      const ran = await page.waitForFunction(() => document.querySelector('#player video')?.currentTime > 1, null, { timeout: 20000 }).then(() => true, () => false);
-      how = ran ? 'plays' : (await page.locator('#player iframe').count()) ? "outlet's player shown" : `did not start: ${await page.textContent('#video-note')}`;
-      played += ran;
-    }
-    why.push(`${new Date(a.publishedAt).getUTCFullYear()} ${how}`);
-    await shot('protv-vechi');
-    await closeReader();
-    await sleep(400);
-  }
-  need(played, why.join('; '));
-  return why.join('; ');
 }, { required: false });
 
 await check('Leaving the search ends it', async () => {

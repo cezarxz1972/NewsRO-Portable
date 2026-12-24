@@ -134,7 +134,7 @@ mod shell {
             let mut shown = Shell_NotifyIconW(NIM_ADD, &icon) != 0;
             if shown {
                 icon.uFlags = NIF_INFO;
-                icon.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
+                icon.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
                 put(&mut icon.szInfoTitle, &request.title);
                 put(&mut icon.szInfo, &request.body);
                 shown = Shell_NotifyIconW(NIM_MODIFY, &icon) != 0;
