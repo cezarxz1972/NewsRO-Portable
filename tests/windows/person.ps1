@@ -26,8 +26,7 @@ Save-Desktop 'person.png'
 $second = Start-App $exe
 if (-not $second.WaitForExit(15000)) { throw 'A second copy stayed open' }
 
-$p.CloseMainWindow() | Out-Null
-if (-not $p.WaitForExit(15000)) { throw 'NewsRO did not close when asked' }
+Close-App $p
 Start-Sleep -Seconds 4
 
 $data = Join-Path $folder 'NewsRO-Date'
@@ -54,7 +53,6 @@ Move-Item $folder 'C:\Lucru\Mutat'
 $p = Start-App 'C:\Lucru\Mutat\NewsRO.exe'
 Wait-Window $p | Out-Null
 Start-Sleep -Seconds 5
-$p.CloseMainWindow() | Out-Null
-if (-not $p.WaitForExit(15000)) { throw 'NewsRO did not close after the folder was moved' }
+Close-App $p
 Say 'The moved folder still opens'
 exit 0

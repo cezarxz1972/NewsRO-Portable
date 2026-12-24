@@ -14,8 +14,7 @@ $p = Start-App $exe
 Wait-Window $p | Out-Null
 Start-Sleep -Seconds 25
 Save-Desktop 'proxy.png'
-$p.CloseMainWindow() | Out-Null
-if (-not $p.WaitForExit(15000)) { throw 'NewsRO did not close when asked' }
+Close-App $p
 Stop-Process -Id $proxy.Id
 $hosts = @(Get-Content $log | Where-Object { $_ -match '^CONNECT' } | Sort-Object -Unique)
 $news = @($hosts | Where-Object { $_ -match 'digi24|protv|observator|agerpres|kanald|hotnews' })

@@ -8,6 +8,8 @@ Add-Type -Namespace NewsRO -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
 [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
 '@
 
@@ -37,12 +39,30 @@ function Start-App([string]$Exe) {
   Start-Process -FilePath $Exe -Credential $Cred -LoadUserProfile -WorkingDirectory (Split-Path $Exe) -PassThru
 }
 
+# By title: NewsRO also owns an invisible helper window that .NET can take for the main one.
+function Get-Window($Process) {
+  $h = [NewsRO.Win32]::FindWindowW([NullString]::Value, 'NewsRO')
+  if ($h -eq [IntPtr]::Zero -or -not [NewsRO.Win32]::IsWindowVisible($h)) { return [IntPtr]::Zero }
+  $id = [uint32]0
+  [NewsRO.Win32]::GetWindowThreadProcessId($h, [ref]$id) | Out-Null
+  if ($id -eq $Process.Id) { $h } else { [IntPtr]::Zero }
+}
+
+# What the X button does.
+function Close-App($Process) {
+  $h = Get-Window $Process
+  if ($h -eq [IntPtr]::Zero) { throw 'The NewsRO window is gone' }
+  [NewsRO.Win32]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  if (-not $Process.WaitForExit(15000)) { Save-Desktop 'not-closed.png'; throw 'NewsRO did not close when asked' }
+}
+
 function Wait-Window($Process, [int]$Seconds = 40) {
   $until = (Get-Date).AddSeconds($Seconds)
   while ((Get-Date) -lt $until) {
     $Process.Refresh()
     if ($Process.HasExited) { throw "NewsRO closed by itself with code $($Process.ExitCode)" }
-    if ($Process.MainWindowHandle -ne [IntPtr]::Zero) { return $Process.MainWindowHandle }
+    $h = Get-Window $Process
+    if ($h -ne [IntPtr]::Zero) { return $h }
     Start-Sleep -Milliseconds 200
   }
   Save-Desktop 'no-window.png'
