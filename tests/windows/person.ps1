@@ -36,7 +36,7 @@ Close-App $p
 Start-Sleep -Seconds 4
 
 $data = Join-Path $folder 'NewsRO-Date'
-foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'web\EBWebView') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
+foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'cache\sitemaps', 'web\EBWebView', 'temp') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
 $pictures = @(Get-ChildItem (Join-Path $data 'cache\thumbs') -Recurse -File).Count
 if ($pictures -lt 1) { throw "No pictures were cached in the folder in $((2*$i)) s: the news did not load" }
 $size = [math]::Round((Get-ChildItem $folder -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
@@ -45,14 +45,23 @@ Say "Everything is in the folder: $pictures pictures, $size MB in total"
 $new = & $list | Where-Object { $before -notcontains $_ }
 $ours = @($new | Where-Object { $_ -match 'newsro|EBWebView' })
 Write-Host "New files in the account's profile (Windows writes its own while any program runs):"; $new | ForEach-Object { Write-Host "  $_" }
+$ours += @($new | Where-Object { $_ -match '\\AppData\\Local\\Temp\\' })
 if ($ours) { throw "Files outside the folder: $($ours -join ', ')" }
 $programsNow = @("$env:ProgramData", $env:ProgramFiles, ${env:ProgramFiles(x86)}) | ForEach-Object { Get-ChildItem $_ -Force -Name }
 if ($programsNow -match 'newsro') { throw 'Something was installed' }
-foreach ($k in 'Software\Classes\AppUserModelId', 'Software\Microsoft\Windows\CurrentVersion\Uninstall', 'Software\Microsoft\Windows\CurrentVersion\Run') {
-  $hits = & reg query "HKU\$Sid\$k" /s /f newsro 2>$null | Select-String -SimpleMatch 'newsro'
-  if ($hits) { throw "Left in the registry: $hits" }
+# The account's whole registry. Windows keeps its own lists of the programs it started and of the
+# notification-area icons it showed, for any program: those are printed, not counted.
+$windowsOwn = 'MuiCache|AppCompatFlags|FeatureUsage|UserAssist|RunMRU|RecentDocs|NotifyIconSettings|Notifications\\Settings|TypedPaths|BagMRU|IrisService|CloudStore|Compatibility Assistant'
+foreach ($hive in "HKU\$Sid", "HKU\${Sid}_Classes") {
+  $key = ''
+  foreach ($line in (& reg query $hive /s /f newsro 2>$null)) {
+    if ($line -match '^HKEY_') { $key = $line }
+    if ($line -notmatch 'newsro') { continue }
+    Write-Host "  registry: $key | $line"
+    if ($key -notmatch $windowsOwn) { throw "NewsRO is in the registry: $key $line" }
+  }
 }
-Say 'Nothing of NewsRO in the account profile, Program Files, ProgramData, startup or uninstall lists'
+Say 'Nothing of NewsRO in the account profile, its Temp folder, its registry, Program Files or ProgramData'
 
 # The folder is moved (another laptop, a stick) and still works with its data.
 Move-Item $folder 'C:\Lucru\Mutat'

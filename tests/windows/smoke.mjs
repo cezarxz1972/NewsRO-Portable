@@ -54,6 +54,7 @@ const powershell = (script) => { const r = spawnSync('powershell.exe', ['-NoProf
 const windowShown = () => powershell(`Add-Type -Namespace N -Name W -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [N.W]::IsWindowVisible([N.W]::FindWindowW([IntPtr]::Zero, 'NewsRO'))`) === 'True';
 /** What the X button does. taskkill may pick another window of the process. */
 const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; [N.C]::PostMessageW([N.C]::FindWindowW([IntPtr]::Zero, 'NewsRO'), 16, [IntPtr]::Zero, [IntPtr]::Zero)`);
+const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -182,15 +183,78 @@ await check('Briefing', async () => {
   return `${await page.locator('.brief-item').count()} items`;
 });
 
-await check('Search', async () => {
+// Before the searches: after three deep ones in a minute ProTV asks test machines for its check.
+for (const [year, address] of [
+  [2019, 'https://stirileprotv.ro/show-buzz/entertainment/vedeta-care-a-furat-toate-privirile-la-festivalul-de-film-de-la-cannes.html'],
+  [2021, 'https://stirileprotv.ro/stiri/actualitate/tragedie-pe-drumul-european-584-in-apropiere-de-braila-doi-barbati-si-au-pierdut-viata.html'],
+]) {
+  await check(`ProTV report from ${year} plays`, async () => {
+    await page.keyboard.press('Control+Shift+O');
+    await page.fill('#link-address', address);
+    await page.click('#sheet .btn.primary');
+    await page.waitForFunction((u) => state.reader?.content && state.reader.article.url.includes(u), address.split('/').at(-1), { timeout: 30000 });
+    try {
+      need(await page.locator('#play-btn').count(), 'no video found on the page');
+      await page.click('#play-btn');
+      const ran = await page.waitForFunction(() => document.querySelector('#player video')?.currentTime > 1, null, { timeout: 25000 }).then(() => true, () => false);
+      await shot(`protv-${year}`);
+      need(ran, (await page.locator('#player iframe').count()) ? "outlet's player shown instead" : `did not start: ${await page.textContent('#video-note')}`);
+      return 'native player';
+    } finally { await closeReader(); }
+  }, { required: false });
+}
+
+/** Fills the search box and waits until the archives were read as far as this search goes. */
+async function searchFor(text) {
   await page.keyboard.press('Control+k');
-  await page.keyboard.type('guvern');
+  await page.fill('#search-input', text);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => search.query === 'guvern' && !search.loading, null, { timeout: 90000 });
+  await page.waitForFunction((q) => search.query === q && search.data, text, { timeout: 30000 });
+  await archivesRead();
+}
+async function archivesRead() {
+  await sleep(1500);
+  await page.waitForFunction(() => search.data && !search.data.progress, null, { timeout: 120000 });
+  return page.evaluate(() => ({ found: search.data.found, video: search.data.videoCount, silent: search.data.outlets.filter((o) => o.state === 'failed').map((o) => `${o.source} (${o.text})`) }));
+}
+const told = (r) => `${r.found} articles, ${r.video} with video${r.silent.length ? `, silent: ${r.silent}` : ''}`;
+
+await check('Search', async () => {
+  await searchFor('guvern');
   await shot('cautare');
-  const r = await page.evaluate(() => ({ local: search.local.length, remote: search.remote.length, failed: search.failed }));
-  need(r.local > 0 && r.remote > 0, JSON.stringify(r));
-  return `${r.local} local, ${r.remote} from archives${r.failed.length ? `, silent: ${r.failed}` : ''}`;
+  const r = await archivesRead();
+  need(r.found > 20, told(r));
+  return told(r);
+});
+
+await check('Search in a past year, video only', async () => {
+  await page.selectOption('#search-year', '2019');
+  await page.waitForFunction(() => search.when.label === '2019' && search.data, null, { timeout: 30000 });
+  // Research of a whole year takes a while; "Oprește" keeps what was found.
+  await page.waitForFunction(() => search.data.found > 0 || !search.data.progress, null, { timeout: 90000 });
+  if (await page.locator('#search-stop').count()) await page.click('#search-stop').catch(() => {});
+  const r = await archivesRead();
+  const years = await page.evaluate(() => [...new Set(search.data.articles.map((a) => new Date(a.publishedAt).getUTCFullYear()))]);
+  need(r.found > 0 && years.every((y) => y === 2019 || y === 2018), `${told(r)}, years: ${years}`);
+  await page.click('#search-video');
+  await sleep(1500);
+  await shot('cautare-2019-video');
+  need(await page.evaluate(() => search.data.articles.every((a) => showsVideo(a))), 'a story without video is listed');
+  return told(r);
+});
+
+await check('Everything a journalist signed', async () => {
+  await page.evaluate(() => searchAuthor('Paula Herlo'));
+  await page.waitForFunction(() => search.data?.found > 0 || (search.data && !search.data.progress), null, { timeout: 60000 });
+  const r = await archivesRead();
+  await shot('autor');
+  need(r.found > 20, told(r));
+  return told(r);
+}, { required: false });
+
+await check('Leaving the search ends it', async () => {
+  await view('latest');
+  need(await page.evaluate(() => !search.query && !search.data && search.mode === 'all'), 'the filters stayed');
 });
 
 await check('Edition of a past day', async () => {
@@ -340,10 +404,12 @@ await check('Notification reaches Windows', async () => {
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-al-remove="guvern"]');
   await page.click('#al-test');
-  await sleep(3000);
+  await sleep(1500);
   await shot('alerte');
-  const list = powershell(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('ro.newsro.portable') | ForEach-Object { $_.Content.GetXml() }`);
-  need(list.includes('Alertele NewsRO'), list.slice(0, 200) || 'the notification list is empty');
+  // Test machines draw no banner (Do not disturb): the interface says whether Windows took it.
+  const said = await page.evaluate(() => document.body.innerText);
+  need(said.includes('Alerta de probă a fost trimisă'), 'Windows refused the notification');
+  need(!registered(), 'the notification needed a name in the registry');
 });
 
 await check('With background alerts, closing hides the window and opening brings it back', async () => {
@@ -376,12 +442,11 @@ await check('No errors inside the interface', async () => { need(!errors.length,
 await quit().catch(() => {});
 
 await check('Nothing is left outside the portable folder', () => {
-  need(existsSync(join(dirname(exe), 'NewsRO-Date', 'newsro.sqlite')), 'the database is not next to NewsRO.exe');
+  for (const part of ['newsro.sqlite', 'cache/thumbs', 'cache/sitemaps', 'web/EBWebView', 'temp']) need(existsSync(join(dirname(exe), 'NewsRO-Date', part)), `${part} is not next to NewsRO.exe`);
   for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA]) {
     for (const id of ['ro.newsro.portable', 'ro.newsro.windows']) need(!existsSync(join(base, id)), `${base}\\${id} exists`);
   }
-  const key = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']);
-  need(key.status !== 0, 'the notification name is still in the registry');
+  need(!registered(), 'a name is in the registry');
 });
 finish();
 
