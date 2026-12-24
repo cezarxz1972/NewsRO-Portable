@@ -57,6 +57,8 @@ const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefin
 const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
 /** The whole desktop, for what Windows draws outside the app. */
 const desktop = (name) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('${resolve(out, `${String(++shots).padStart(2, '0')}-${name}.png`)}')`);
+/** Win+N opens or closes the notification centre: test machines have Do not disturb on. */
+const notificationCentre = () => powershell(`Add-Type -Namespace N -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'; foreach ($p in @(0x5B,0),@(0x4E,0),@(0x4E,2),@(0x5B,2)) { [N.K]::keybd_event($p[0], 0, $p[1], [UIntPtr]::Zero) }; Start-Sleep -Milliseconds 1500`);
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -348,7 +350,9 @@ await check('Notification reaches Windows', async () => {
   // The interface says so when Windows refuses the notification.
   const said = await page.evaluate(() => document.body.innerText);
   need(said.includes('Alerta de probă a fost trimisă'), 'Windows refused the notification');
+  notificationCentre();
   desktop('notificare');
+  notificationCentre();
   need(!registered(), 'the notification needed a name in the registry');
 });
 
