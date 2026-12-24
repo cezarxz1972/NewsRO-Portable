@@ -35,9 +35,10 @@ jobs:
           $n = New-Object Windows.Forms.NotifyIcon; $n.Icon = $icon; $n.Visible = $true
           $n.add_BalloonTipShown({ Write-Host ' .net shown' }); $n.ShowBalloonTip(5000, 'dotnet', 'text', 'Info'); Pump 2500; Shot 'd-dotnet'; Pump 9000
           [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-          $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent('ToastText02'); $x.GetElementsByTagName('text')[0].AppendChild($x.CreateTextNode('winrt')) | Out-Null
+          $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent('ToastText02'); $x.LoadXml('<toast><visual><binding template="ToastText01"><text id="1">winrt</text></binding></visual></toast>')
           $p = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
           $m = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($p); "winrt setting: $($m.Setting)"; $m.Show((New-Object Windows.UI.Notifications.ToastNotification $x)); Pump 2500; Shot 'e-winrt'
           Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ErrorAction SilentlyContinue | Format-List
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with: { name: diag, path: out }
