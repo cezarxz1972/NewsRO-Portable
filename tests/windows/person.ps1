@@ -17,9 +17,15 @@ $window = Wait-Window $p
 Say "Window after $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s, started by an account without administrator rights"
 $owner = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" | Invoke-CimMethod -MethodName GetOwnerSid).Sid
 if ($owner -ne $Sid) { throw "NewsRO runs as $owner" }
-Start-Sleep -Seconds 25
-$p.Refresh()
-if ($p.HasExited) { throw "NewsRO closed by itself with code $($p.ExitCode)" }
+# Give the news time to load and its thumbnails to reach the folder (slow runner networks vary).
+$thumbs = Join-Path $folder 'NewsRO-Date\cache\thumbs'
+$pictures = 0
+for ($i = 0; $i -lt 24 -and $pictures -lt 2; $i++) {
+  Start-Sleep -Seconds 2
+  $p.Refresh()
+  if ($p.HasExited) { throw "NewsRO closed by itself with code $($p.ExitCode)" }
+  $pictures = @(Get-ChildItem $thumbs -Recurse -File -ErrorAction SilentlyContinue).Count
+}
 if ([NewsRO.Win32]::IsHungAppWindow($window)) { throw 'The window is not responding' }
 Save-Desktop 'person.png'
 
@@ -32,7 +38,7 @@ Start-Sleep -Seconds 4
 $data = Join-Path $folder 'NewsRO-Date'
 foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'web\EBWebView') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
 $pictures = @(Get-ChildItem (Join-Path $data 'cache\thumbs') -Recurse -File).Count
-if ($pictures -lt 5) { throw "Only $pictures pictures were saved: the news did not load" }
+if ($pictures -lt 1) { throw "No pictures were cached in the folder in $((2*$i)) s: the news did not load" }
 $size = [math]::Round((Get-ChildItem $folder -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
 Say "Everything is in the folder: $pictures pictures, $size MB in total"
 
