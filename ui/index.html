@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>NewsRO</title>
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- ============ Sidebar ============ -->
+    <aside class="sidebar" aria-label="Navigare">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="" width="28" height="28">
+        <span>NewsRO</span>
+      </div>
+
+      <form id="search-form" class="search" role="search" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>
+        <input id="search-input" type="search" placeholder="Caută" aria-label="Caută: subiect, autor sau dată (5 dec 2023)" spellcheck="false">
+        <kbd>Ctrl K</kbd>
+      </form>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item" data-view="today"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h13a1 1 0 0 1 1 1v3h2a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V5a1 1 0 0 1 1-1Zm5 2v11c0 .35-.06.69-.17 1H19V10h-1v7h-2V6H9Zm2 2h3v3h-3V8Zm0 5h3v2h-3v-2Z"/></svg></span>Astăzi</button>
+        <button class="nav-item" data-view="briefing"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm2 4v2h10V7H7Zm0 4v2h10v-2H7Zm0 4v2h6v-2H7Z"/></svg></span>Briefing</button>
+        <!-- Directly under Briefing -->
+        <button class="nav-item" data-view="date"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3V2Zm-2 8v9h14v-9H5Zm0-4v2h14V6H5Z"/></svg></span>Ediție pe dată</button>
+        <button class="nav-item" data-view="top"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M13.5 1.5s1 3-1 6c-1.3 2-3.5 3-3.5 6a3 3 0 0 0 6 0c0-1.2-.5-2-.5-2s3 1.5 3 5.5a5.5 5.5 0 0 1-11 0C6.5 9 13.5 7 13.5 1.5Z"/></svg></span>Cele mai importante</button>
+
+        <h3 class="nav-section">Bibliotecă</h3>
+        <button class="nav-item" data-view="saved"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg></span>Articole salvate<span class="count" id="saved-count"></span></button>
+        <button class="nav-item" data-view="history"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm1 5h-2v6.4l4.8 2.9 1-1.7-3.8-2.3V7Z"/></svg></span>Istoric</button>
+
+        <h3 class="nav-section">Dosare</h3>
+        <div id="nav-folders"></div>
+
+        <h3 class="nav-section">Surse</h3>
+        <div id="nav-sources"></div>
+
+        <h3 class="nav-section">Categorii</h3>
+        <div id="nav-categories"></div>
+
+        <h3 class="nav-section">Aplicație</h3>
+        <button class="nav-item" data-view="settings"><span class="ico accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2l.5 2.6 1.9.8 2.2-1.5 1.4 1.4-1.5 2.2.8 1.9L21 10v2l-2.6.5-.8 1.9 1.5 2.2-1.4 1.4-2.2-1.5-1.9.8L13 21h-2l-.5-2.6-1.9-.8-2.2 1.5-1.4-1.4 1.5-2.2-.8-1.9L3 13v-2l2.6-.5.8-1.9-1.5-2.2 1.4-1.4 2.2 1.5 1.9-.8L11 2Zm1 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg></span>Setări</button>
+      </nav>
+
+      <!-- Pinned: never scrolls away, directly above the "Actualizat" footer. -->
+      <div class="sidebar-bottom">
+        <button class="latest-btn" id="latest-btn" data-view="latest" title="Ultimele știri, în ordine cronologică exactă">
+          <span class="bolt" aria-hidden="true"><span class="pulse"></span><svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg></span>
+          <span class="label">Latest</span>
+          <span class="badge" id="latest-badge" hidden></span>
+          <span class="spinner" id="latest-spinner" hidden></span>
+        </button>
+        <div class="footer" id="footer"><span class="live-dot" aria-hidden="true"></span><span class="spinner small" id="footer-spinner" hidden></span><span id="footer-text">Se încarcă…</span></div>
+      </div>
+    </aside>
+
+    <!-- ============ Content ============ -->
+    <main class="content" id="content">
+      <header class="toolbar" id="toolbar">
+        <div class="titles">
+          <h1 id="view-title">Astăzi</h1>
+          <span class="subtitle" id="view-subtitle"></span>
+        </div>
+        <div class="toolbar-actions" id="toolbar-actions"></div>
+        <button class="icon-btn" id="refresh-btn" title="Reîmprospătează (Ctrl+R / F5)" aria-label="Reîmprospătează">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a8 8 0 0 1 7.75 6h-2.1A6 6 0 1 0 18 14h2.05A8 8 0 1 1 12 4Zm7-1v6h-6l2.2-2.2A6 6 0 0 0 12 6V4c2.2 0 4.2.9 5.6 2.4L19 3Z"/></svg>
+        </button>
+      </header>
+      <div class="scroller" id="scroller">
+        <div class="page" id="page"></div>
+      </div>
+
+      <!-- Reader View: slides over the content, the sidebar stays usable. -->
+      <article class="reader" id="reader" hidden aria-modal="true" role="dialog" aria-label="Articol">
+        <header class="reader-bar">
+          <button class="icon-btn" id="reader-back" title="Înapoi (Esc)" aria-label="Înapoi">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.4 4.6 8 12l7.4 7.4-1.4 1.4L5.2 12 14 3.2l1.4 1.4Z"/></svg>
+          </button>
+          <div class="reader-logo" id="reader-logo"></div>
+          <div class="reader-actions">
+            <button class="icon-btn text" id="reader-find" title="Caută în articol (Ctrl+F)" aria-label="Caută în articol">⌕</button>
+            <button class="icon-btn text" id="reader-copy" title="Copiază (Ctrl+Shift+C)" aria-label="Copiază">⧉</button>
+            <button class="icon-btn text" id="text-smaller" title="Text mai mic (Ctrl −)" aria-label="Text mai mic">A−</button>
+            <button class="icon-btn text" id="text-larger" title="Text mai mare (Ctrl +)" aria-label="Text mai mare">A+</button>
+            <button class="icon-btn text" id="text-serif" title="Font cu serife" aria-label="Font cu serife">Aa</button>
+            <button class="icon-btn" id="reader-save" title="Salvează (Ctrl+S)" aria-label="Salvează">
+              <svg viewBox="0 0 24 24"><path class="bm" fill="currentColor" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Zm1 2v12.6l5-2.9 5 2.9V5H7Z"/></svg>
+            </button>
+            <button class="icon-btn" id="reader-open" title="Deschide în browser" aria-label="Deschide în browser">
+              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H6v11h11v-5h2v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="find-bar" id="find-bar" hidden role="search">
+          <input id="find-input" type="text" placeholder="Caută în articol" aria-label="Caută în articol" spellcheck="false" autocomplete="off">
+          <label class="exact"><input type="checkbox" id="find-exact"> Exact</label>
+          <span class="find-count" id="find-count"></span>
+          <button class="icon-btn text" id="find-prev" title="Anterior (Shift+Enter)">▲</button>
+          <button class="icon-btn text" id="find-next" title="Următor (Enter)">▼</button>
+          <button class="icon-btn text" id="find-close" title="Închide (Esc)">✕</button>
+        </div>
+        <div class="reader-scroll" id="reader-scroll"><div class="reader-body" id="reader-body"></div></div>
+      </article>
+    </main>
+  </div>
+  <div id="menu" class="menu" role="menu" hidden></div>
+  <dialog id="sheet" class="sheet"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="views.js"></script>
+  <script src="personal.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

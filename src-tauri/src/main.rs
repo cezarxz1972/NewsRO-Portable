@@ -1,0 +1,206 @@
+//! NewsRO for Windows: a Tauri v2 shell (native WebView2) around `newsro-core`.
+//!
+//! The window shows a vanilla HTML/CSS/JS frontend. All networking, parsing, ranking, search,
+//! storage, thumbnail downsampling and video resolution run in compiled Rust; the frontend only
+//! renders. When the window is minimized the app cancels background work, drops its in-memory
+//! caches and asks WebView2 to suspend, so idle RAM and CPU drop to near zero.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod alerts;
+mod commands;
+mod personal;
+mod power;
+mod protocols;
+mod webview;
+
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64};
+use std::sync::Arc;
+
+use newsro_core::service::{Engine, EngineConfig};
+use newsro_core::maintenance::{CacheMaintenanceService, Trigger};
+use newsro_core::store::Store;
+use tauri::{Emitter, Manager, WindowEvent};
+
+pub struct AppState {
+    pub engine: Arc<Engine>,
+    pub maintenance: Arc<CacheMaintenanceService>,
+    pub scan_cancel: Arc<AtomicBool>,
+    pub extend_cancel: Arc<AtomicBool>,
+    pub hydration_epoch: AtomicU64,
+    /// A video is playing: the WebView2 cache must not be touched.
+    pub video_active: AtomicBool,
+    /// When fresh articles were last compared with the alert rules (ms).
+    pub last_alert_check: AtomicI64,
+}
+
+fn main() {
+    tauri::Builder::default()
+        // Launching NewsRO.exe again focuses the running window instead of a second WebView2.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            alerts::show_window(app);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
+        .register_asynchronous_uri_scheme_protocol("media", protocols::media)
+        .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            let cache = app.path().app_cache_dir()?.join("thumbs");
+            std::fs::create_dir_all(&data)?;
+            let store = Arc::new(Store::open(&data.join("newsro.sqlite")).map_err(|e| e.to_string())?);
+            let engine = Arc::new(Engine::new(store.clone(), Some(&cache), EngineConfig::default()));
+            engine.reload_sources();
+            let alert_settings = store.alert_settings();
+            // WebView2 profile caches (HTTP, code, GPU shader): transient, trimmed by maintenance.
+            let ebwebview = app.path().app_local_data_dir()?.join("EBWebView").join("Default");
+            let web = ["Cache", "Code Cache", "GPUCache"].iter().map(|d| ebwebview.join(d)).collect();
+            let cache_root = app.path().app_cache_dir()?;
+            let maintenance = Arc::new(CacheMaintenanceService::new(store.clone(), Some(cache.clone()), web, Some(cache_root)));
+            app.manage(AppState {
+                engine,
+                maintenance,
+                scan_cancel: Arc::new(AtomicBool::new(false)),
+                extend_cancel: Arc::new(AtomicBool::new(false)),
+                hydration_epoch: AtomicU64::new(0),
+                video_active: AtomicBool::new(false),
+                last_alert_check: AtomicI64::new(0),
+            });
+            // Launch + 5 s, low priority: never competes with the first feed load.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                run_maintenance(&handle, Trigger::Launch);
+            });
+            alerts::update_tray(app.handle(), &alert_settings)?;
+            alerts::spawn_background_checks(app.handle().clone());
+            if let Some(window) = app.get_webview_window("main") {
+                webview::configure(&window);
+                let _ = window.show();
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            let Some(state) = app.try_state::<AppState>() else { return };
+            match event {
+                WindowEvent::Resized(_) => {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    set_active(app, &state, window.label(), !minimized);
+                }
+                WindowEvent::Focused(focused) => {
+                    // Focus changes only pause the frontend's timers; suspension is for minimize.
+                    // Regaining focus always guarantees a resumed renderer.
+                    let _ = app.emit("app-focus", *focused);
+                    if *focused && !window.is_minimized().unwrap_or(false) {
+                        set_active(app, &state, window.label(), true);
+                    }
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if state.engine.store().alert_settings().keeps_running() {
+                        // The user asked for background alerts: stay near the clock instead.
+                        api.prevent_close();
+                        let _ = window.hide();
+                        set_active(app, &state, window.label(), false);
+                        alerts::explain_tray_once(app);
+                    } else {
+                        maintenance_before_exit(app);
+                    }
+                }
+                _ => {}
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_feed,
+            commands::get_latest,
+            commands::detect_date,
+            commands::search_local,
+            commands::search_archives,
+            commands::deep_scan_start,
+            commands::deep_scan_cancel,
+            commands::hydrate_visible,
+            commands::find_in_article,
+            commands::set_read,
+            commands::soft_ids,
+            commands::read_ids,
+            commands::get_briefing,
+            commands::citation,
+            commands::save_markdown,
+            commands::export_collection,
+            commands::storage_usage,
+            commands::set_storage_settings,
+            commands::clean_cache_now,
+            commands::extend_index_start,
+            commands::extend_index_cancel,
+            commands::set_video_active,
+            commands::date_archive,
+            commands::get_article,
+            commands::resolve_video,
+            commands::library_list,
+            commands::library_toggle_saved,
+            commands::library_is_saved,
+            commands::library_add_history,
+            commands::library_clear,
+            commands::get_setting,
+            commands::set_setting,
+            commands::power_status,
+            commands::app_info,
+            commands::open_external,
+            commands::set_active,
+            personal::list_sources,
+            personal::add_source,
+            personal::update_source,
+            personal::remove_source,
+            personal::import_opml,
+            personal::export_opml,
+            personal::list_folders,
+            personal::folder_articles,
+            personal::save_folder,
+            personal::delete_folder,
+            personal::mark_folder_read,
+            personal::get_alert_settings,
+            personal::set_alert_settings,
+            personal::test_alert,
+        ])
+        .run(tauri::generate_context!())
+        .expect("NewsRO failed to start");
+}
+
+/// Minimized ⇄ restored: suspend or resume background work and the WebView2 renderer.
+pub fn set_active(app: &tauri::AppHandle, state: &AppState, label: &str, active: bool) {
+    let was_paused = state.engine.is_paused();
+    if active == !was_paused {
+        return;
+    }
+    if active {
+        state.engine.resume();
+    } else {
+        state.engine.suspend();
+    }
+    if !active {
+        let _ = app.emit("app-active", false);
+        run_maintenance(app, Trigger::Hide);
+    }
+    if let Some(w) = app.get_webview_window(label) {
+        webview::set_suspended(&w, !active);
+    }
+    // Only a resumed renderer runs the event.
+    if active {
+        let _ = app.emit("app-active", true);
+    }
+}
+
+/// Policy-gated cleanup on a blocking thread (skipped on Battery Saver unless well over the cap).
+pub fn run_maintenance(app: &tauri::AppHandle, trigger: Trigger) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let (m, video) = (state.maintenance.clone(), state.video_active.load(std::sync::atomic::Ordering::SeqCst));
+    tauri::async_runtime::spawn_blocking(move || {
+        m.run_if_due(trigger, power::status().battery_saver, video, newsro_core::dates::now_ms());
+    });
+}
+
+/// Same, but waits: NewsRO is about to exit, so the pass must finish first.
+pub fn maintenance_before_exit(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    state.maintenance.run_if_due(Trigger::Hide, power::status().battery_saver, false, newsro_core::dates::now_ms());
+}
