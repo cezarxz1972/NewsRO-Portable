@@ -9,18 +9,30 @@ $exe = Expand-App $Zip 'C:\Lucru'
 New-Item -ItemType Directory -Force report | Out-Null
 $log = Join-Path (Resolve-Path report) 'proxy.log'
 $proxy = Start-Process node -ArgumentList "`"$PSScriptRoot\proxy.mjs`" `"$log`"" -PassThru -WindowStyle Hidden
-Set-ItemProperty "Registry::HKEY_USERS\$Sid\Software\Microsoft\Windows\CurrentVersion\Internet Settings" AutoConfigURL 'http://127.0.0.1:8899/proxy.pac'
+Copy-Item "$PSScriptRoot\set-pac.ps1" C:\Lucru
+function Set-Pac([string]$Url) {
+  $r = 'C:\Lucru\pac.txt'
+  $line = "-NoProfile -ExecutionPolicy Bypass -File C:\Lucru\set-pac.ps1 -Report $r"
+  if ($Url) { $line += " -Url $Url" }
+  $s = Start-Process powershell.exe -Credential $Cred -LoadUserProfile -WindowStyle Hidden -WorkingDirectory C:\Lucru -ArgumentList $line -PassThru
+  if (-not $s.WaitForExit(30000)) { throw 'set-pac.ps1 did not finish' }
+  Get-Content $r
+}
+$seen = Set-Pac 'http://127.0.0.1:8899/proxy.pac'
+Write-Host "WinHTTP reports: $seen"
+Write-Host "Proxy answers here: $((Invoke-WebRequest http://127.0.0.1:8899/proxy.pac -NoProxy).StatusCode)"
 $p = Start-App $exe
 Wait-Window $p | Out-Null
 Start-Sleep -Seconds 25
 Save-Desktop 'proxy.png'
 Close-App $p
 Stop-Process -Id $proxy.Id
+Get-Content $log | Sort-Object -Unique | Write-Host
 $hosts = @(Get-Content $log | Where-Object { $_ -match '^CONNECT' } | Sort-Object -Unique)
 $news = @($hosts | Where-Object { $_ -match 'digi24|protv|observator|agerpres|kanald|hotnews' })
 if ($news.Count -lt 3) { throw "The company proxy was not used: $($hosts -join ', ')" }
 Say "Company proxy (PAC): $($news.Count) news addresses went through it"
-Remove-ItemProperty "Registry::HKEY_USERS\$Sid\Software\Microsoft\Windows\CurrentVersion\Internet Settings" AutoConfigURL
+Set-Pac '' | Out-Null
 
 # 2. No write access: a clear message, and no files somewhere else.
 New-Item -ItemType Directory -Force C:\Blocat | Out-Null
