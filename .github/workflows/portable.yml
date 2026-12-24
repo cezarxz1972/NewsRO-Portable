@@ -97,13 +97,6 @@ jobs:
           $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Path $policy -Force | Out-Null
           Set-ItemProperty -Path $policy -Name 'NewsRO.exe' -Value '--remote-debugging-port=9333'
-          # Do not disturb is on here; without it the notification can be photographed.
-          $quiet = 'HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\QuietHours'
-          New-Item -Path $quiet -Force | Out-Null
-          Set-ItemProperty -Path $quiet -Name Enable -Value 0 -Type DWord
-          Stop-Process -Name explorer, ShellExperienceHost, ShellHost -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 5
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
           npm install --no-save --no-package-lock --prefix tests/windows playwright-core@1
           node tests/windows/smoke.mjs (Resolve-Path app/NewsRO/NewsRO.exe) report
       - uses: actions/upload-artifact@v4

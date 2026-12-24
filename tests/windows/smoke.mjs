@@ -3,7 +3,7 @@
 // Port 9333 is opened by a machine policy that build-windows.yml sets, not by the app.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [exe, out] = process.argv.slice(2);
@@ -55,8 +55,6 @@ const windowShown = () => powershell(`Add-Type -Namespace N -Name W -MemberDefin
 /** What the X button does. taskkill may pick another window of the process. */
 const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; [N.C]::PostMessageW([N.C]::FindWindowW([IntPtr]::Zero, 'NewsRO'), 16, [IntPtr]::Zero, [IntPtr]::Zero)`);
 const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
-/** The whole desktop, for what Windows draws outside the app. */
-const desktop = (name) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('${resolve(out, `${String(++shots).padStart(2, '0')}-${name}.png`)}')`);
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -408,10 +406,9 @@ await check('Notification reaches Windows', async () => {
   await page.click('#al-test');
   await sleep(1500);
   await shot('alerte');
-  // The interface says so when Windows refuses the notification.
+  // Test machines draw no banner (Do not disturb): the interface says whether Windows took it.
   const said = await page.evaluate(() => document.body.innerText);
   need(said.includes('Alerta de probă a fost trimisă'), 'Windows refused the notification');
-  desktop('notificare');
   need(!registered(), 'the notification needed a name in the registry');
 });
 
