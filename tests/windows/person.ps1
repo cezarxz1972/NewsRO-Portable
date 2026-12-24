@@ -36,7 +36,7 @@ Close-App $p
 Start-Sleep -Seconds 4
 
 $data = Join-Path $folder 'NewsRO-Date'
-foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'web\EBWebView', 'temp') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
+foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'cache\sitemaps', 'web\EBWebView', 'temp') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
 $pictures = @(Get-ChildItem (Join-Path $data 'cache\thumbs') -Recurse -File).Count
 if ($pictures -lt 1) { throw "No pictures were cached in the folder in $((2*$i)) s: the news did not load" }
 $size = [math]::Round((Get-ChildItem $folder -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
