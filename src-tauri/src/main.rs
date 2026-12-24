@@ -10,6 +10,7 @@
 mod alerts;
 mod commands;
 mod personal;
+mod place;
 mod power;
 mod protocols;
 mod webview;
@@ -35,6 +36,20 @@ pub struct AppState {
 }
 
 fn main() {
+    if !place::ready() {
+        return;
+    }
+    let mut context = tauri::generate_context!();
+    if place::PORTABLE {
+        // Its own identity, so it can run next to an installed NewsRO.
+        context.config_mut().identifier = "ro.newsro.portable".into();
+        // The portable app is meant for managed computers: SmartScreen stays on there.
+        for window in &mut context.config_mut().app.windows {
+            if let Some(args) = &mut window.additional_browser_args {
+                *args = args.replace("msSmartScreenProtection,", "");
+            }
+        }
+    }
     tauri::Builder::default()
         // Launching NewsRO.exe again focuses the running window instead of a second WebView2.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -45,18 +60,17 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)
         .setup(|app| {
-            let data = app.path().app_data_dir()?;
-            let cache = app.path().app_cache_dir()?.join("thumbs");
+            let places = place::places(app.handle())?;
+            let (data, cache) = (places.data, places.cache.join("thumbs"));
             std::fs::create_dir_all(&data)?;
             let store = Arc::new(Store::open(&data.join("newsro.sqlite")).map_err(|e| e.to_string())?);
             let engine = Arc::new(Engine::new(store.clone(), Some(&cache), EngineConfig::default()));
             engine.reload_sources();
             let alert_settings = store.alert_settings();
             // WebView2 profile caches (HTTP, code, GPU shader): transient, trimmed by maintenance.
-            let ebwebview = app.path().app_local_data_dir()?.join("EBWebView").join("Default");
+            let ebwebview = places.web.join("EBWebView").join("Default");
             let web = ["Cache", "Code Cache", "GPUCache"].iter().map(|d| ebwebview.join(d)).collect();
-            let cache_root = app.path().app_cache_dir()?;
-            let maintenance = Arc::new(CacheMaintenanceService::new(store.clone(), Some(cache.clone()), web, Some(cache_root)));
+            let maintenance = Arc::new(CacheMaintenanceService::new(store.clone(), Some(cache.clone()), web, Some(places.cache)));
             app.manage(AppState {
                 engine,
                 maintenance,
@@ -74,10 +88,13 @@ fn main() {
             });
             alerts::update_tray(app.handle(), &alert_settings)?;
             alerts::spawn_background_checks(app.handle().clone());
-            if let Some(window) = app.get_webview_window("main") {
-                webview::configure(&window);
-                let _ = window.show();
+            let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
+            if place::PORTABLE {
+                window = window.data_directory(places.web);
             }
+            let window = window.build()?;
+            webview::configure(&window);
+            let _ = window.show();
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -162,8 +179,13 @@ fn main() {
             personal::set_alert_settings,
             personal::test_alert,
         ])
-        .run(tauri::generate_context!())
-        .expect("NewsRO failed to start");
+        .build(context)
+        .expect("NewsRO failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                alerts::forget_app_id(app);
+            }
+        });
 }
 
 /// Minimized ⇄ restored: suspend or resume background work and the WebView2 renderer.

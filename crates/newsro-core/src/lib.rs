@@ -22,6 +22,8 @@ pub mod images;
 pub mod model;
 pub mod opml;
 pub mod net;
+#[cfg(windows)]
+mod pac;
 pub mod parse;
 pub mod ranking;
 pub mod revisions;

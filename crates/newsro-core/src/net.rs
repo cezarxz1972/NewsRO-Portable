@@ -44,16 +44,20 @@ impl Http {
             ACCEPT,
             HeaderValue::from_static("text/html,application/xhtml+xml,application/xml,application/rss+xml,application/json;q=0.9,*/*;q=0.8"),
         );
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .default_headers(headers)
             .connect_timeout(Duration::from_secs(4))
             .timeout(timeout)
             .pool_idle_timeout(Duration::from_secs(20))
             .pool_max_idle_per_host(2)
-            .redirect(reqwest::redirect::Policy::limited(6))
-            .build()
-            .expect("HTTP client");
+            .redirect(reqwest::redirect::Policy::limited(6));
+        #[cfg(windows)]
+        let builder = match crate::pac::proxy() {
+            Some(proxy) => builder.proxy(proxy),
+            None => builder,
+        };
+        let client = builder.build().expect("HTTP client");
         Http { client, timeout }
     }
 
