@@ -16,7 +16,7 @@ function Set-Pac([string]$Url) {
   if ($Url) { $line += " -Url $Url" }
   $s = Start-Process powershell.exe -Credential $Cred -LoadUserProfile -WindowStyle Hidden -WorkingDirectory C:\Lucru -ArgumentList $line -PassThru
   if (-not $s.WaitForExit(30000)) { throw 'set-pac.ps1 did not finish' }
-  Get-Content $r
+  Get-Content $r -Raw
 }
 $seen = Set-Pac 'http://127.0.0.1:8899/proxy.pac'
 Write-Host "WinHTTP reports: $seen"
@@ -48,6 +48,7 @@ Say 'Folder without write access: explained, then closed'
 # 3. No WebView2 runtime: a clear message. (An empty folder stands in for the missing runtime.)
 New-Item -ItemType Directory -Force C:\FaraWebView | Out-Null
 [Environment]::SetEnvironmentVariable('WEBVIEW2_BROWSER_EXECUTABLE_FOLDER', 'C:\FaraWebView', 'Machine')
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\FaraWebView'
 $p = Start-App $exe
 $text = Read-Message
 if ($text -notmatch 'WebView2') { throw "Unexpected message: $text" }
