@@ -69,14 +69,14 @@ function Wait-Window($Process, [int]$Seconds = 40) {
   throw "NewsRO started but no window appeared in $Seconds s"
 }
 
-# Reads the message box NewsRO shows when it cannot run, and presses OK.
+# Reads the message box NewsRO shows when it cannot run, and closes it.
 function Read-Message([int]$Seconds = 20) {
   for ($i = 0; $i -lt $Seconds * 5; $i++) {
     $box = [NewsRO.Win32]::FindWindowW('#32770', 'NewsRO')
     if ($box -ne [IntPtr]::Zero) {
       $text = New-Object System.Text.StringBuilder 2000
       [NewsRO.Win32]::GetWindowTextW([NewsRO.Win32]::GetDlgItem($box, 0xFFFF), $text, 2000) | Out-Null
-      [NewsRO.Win32]::PostMessageW($box, 0x111, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+      [NewsRO.Win32]::PostMessageW($box, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
       return $text.ToString()
     }
     Start-Sleep -Milliseconds 200
