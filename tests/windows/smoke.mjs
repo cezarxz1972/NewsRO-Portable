@@ -57,9 +57,9 @@ const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefin
 const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
 /** The whole desktop, for what Windows draws outside the app. */
 const desktop = (name) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('${resolve(out, `${String(++shots).padStart(2, '0')}-${name}.png`)}')`);
-/** Test machines have Do not disturb on: Win+N opens the notification centre with that button
- *  focused, Space turns it off. */
-const allowBanners = () => powershell(`Add-Type -Namespace N -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'; function K($k, $f) { [N.K]::keybd_event($k, 0, $f, [UIntPtr]::Zero) }; function WinN { K 0x5B 0; K 0x4E 0; K 0x4E 2; K 0x5B 2; Start-Sleep -Seconds 2 }; WinN; K 0x20 0; K 0x20 2; Start-Sleep -Seconds 1; WinN`);
+/** Test machines have Do not disturb on: Win+N opens the notification centre, and its button for
+ *  that sits in the top right corner of the panel (41 px from the right, 379 px from the bottom). */
+const allowBanners = () => powershell(`Add-Type -AssemblyName System.Windows.Forms; Add-Type -Namespace N -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'; function K($k, $f) { [N.K]::keybd_event($k, 0, $f, [UIntPtr]::Zero) }; function WinN { K 0x5B 0; K 0x4E 0; K 0x4E 2; K 0x5B 2; Start-Sleep -Seconds 2 }; WinN; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; [void][N.K]::SetCursorPos($b.Width - 41, $b.Height - 379); Start-Sleep -Milliseconds 300; [N.K]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [N.K]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Seconds 1`);
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -199,7 +199,7 @@ async function searchFor(text) {
 async function archivesRead() {
   await sleep(1500);
   await page.waitForFunction(() => search.data && !search.data.progress, null, { timeout: 120000 });
-  return page.evaluate(() => ({ found: search.data.found, video: search.data.videoCount, silent: search.data.outlets.filter((o) => o.state === 'failed').map((o) => o.source) }));
+  return page.evaluate(() => ({ found: search.data.found, video: search.data.videoCount, silent: search.data.outlets.filter((o) => o.state === 'failed').map((o) => `${o.source} (${o.text})`) }));
 }
 const told = (r) => `${r.found} articles, ${r.video} with video${r.silent.length ? `, silent: ${r.silent}` : ''}`;
 
@@ -234,6 +234,34 @@ await check('Everything a journalist signed', async () => {
   await shot('autor');
   need(r.found > 20, told(r));
   return told(r);
+}, { required: false });
+
+await check('Old ProTV reports play', async () => {
+  // The oldest reports of the journalist just searched.
+  await page.selectOption('#search-sort', 'oldest');
+  await page.waitForFunction(() => search.sort === 'oldest' && search.data?.articles.length, null, { timeout: 20000 });
+  await sleep(1500);
+  const old = await page.evaluate(() => search.data.articles.filter((a) => a.source === 'protv' && a.hasVideo).slice(0, 4));
+  need(old.length, 'no old report with video');
+  const why = [];
+  let played = 0;
+  for (const a of old) {
+    await page.evaluate((x) => { remember(x); openArticle(x.id); }, a);
+    await page.waitForFunction(() => state.reader?.content, null, { timeout: 20000 });
+    let how = 'no video found on the page';
+    if (await page.locator('#play-btn').count()) {
+      await page.click('#play-btn');
+      const ran = await page.waitForFunction(() => document.querySelector('#player video')?.currentTime > 1, null, { timeout: 20000 }).then(() => true, () => false);
+      how = ran ? 'plays' : (await page.locator('#player iframe').count()) ? "outlet's player shown" : `did not start: ${await page.textContent('#video-note')}`;
+      played += ran;
+    }
+    why.push(`${new Date(a.publishedAt).getUTCFullYear()} ${how}`);
+    await shot('protv-vechi');
+    await closeReader();
+    await sleep(400);
+  }
+  need(played, why.join('; '));
+  return why.join('; ');
 }, { required: false });
 
 await check('Leaving the search ends it', async () => {
@@ -388,6 +416,7 @@ await check('Notification reaches Windows', async () => {
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-al-remove="guvern"]');
   allowBanners();
+  desktop('fara-nu-deranja');
   await page.click('#al-test');
   await sleep(1500);
   await shot('alerte');
