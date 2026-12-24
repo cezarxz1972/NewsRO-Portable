@@ -3,7 +3,7 @@
 // Port 9333 is opened by a machine policy that build-windows.yml sets, not by the app.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [exe, out] = process.argv.slice(2);
@@ -54,6 +54,9 @@ const powershell = (script) => { const r = spawnSync('powershell.exe', ['-NoProf
 const windowShown = () => powershell(`Add-Type -Namespace N -Name W -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [N.W]::IsWindowVisible([N.W]::FindWindowW([IntPtr]::Zero, 'NewsRO'))`) === 'True';
 /** What the X button does. taskkill may pick another window of the process. */
 const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; [N.C]::PostMessageW([N.C]::FindWindowW([IntPtr]::Zero, 'NewsRO'), 16, [IntPtr]::Zero, [IntPtr]::Zero)`);
+const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
+/** The whole desktop, for what Windows draws outside the app. */
+const desktop = (name) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('${resolve(out, `${String(++shots).padStart(2, '0')}-${name}.png`)}')`);
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -340,10 +343,13 @@ await check('Notification reaches Windows', async () => {
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-al-remove="guvern"]');
   await page.click('#al-test');
-  await sleep(3000);
+  await sleep(1500);
   await shot('alerte');
-  const list = powershell(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('ro.newsro.portable') | ForEach-Object { $_.Content.GetXml() }`);
-  need(list.includes('Alertele NewsRO'), list.slice(0, 200) || 'the notification list is empty');
+  // The interface says so when Windows refuses the notification.
+  const said = await page.evaluate(() => document.body.innerText);
+  need(said.includes('Alerta de probă a fost trimisă'), 'Windows refused the notification');
+  desktop('notificare');
+  need(!registered(), 'the notification needed a name in the registry');
 });
 
 await check('With background alerts, closing hides the window and opening brings it back', async () => {
@@ -376,12 +382,11 @@ await check('No errors inside the interface', async () => { need(!errors.length,
 await quit().catch(() => {});
 
 await check('Nothing is left outside the portable folder', () => {
-  need(existsSync(join(dirname(exe), 'NewsRO-Date', 'newsro.sqlite')), 'the database is not next to NewsRO.exe');
+  for (const part of ['newsro.sqlite', 'cache/thumbs', 'web/EBWebView', 'temp']) need(existsSync(join(dirname(exe), 'NewsRO-Date', part)), `${part} is not next to NewsRO.exe`);
   for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA]) {
     for (const id of ['ro.newsro.portable', 'ro.newsro.windows']) need(!existsSync(join(base, id)), `${base}\\${id} exists`);
   }
-  const key = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']);
-  need(key.status !== 0, 'the notification name is still in the registry');
+  need(!registered(), 'a name is in the registry');
 });
 finish();
 

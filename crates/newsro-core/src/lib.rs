@@ -45,6 +45,7 @@ pub mod stats;
 pub mod stemmer;
 pub mod service;
 pub mod store;
+pub mod tempdir;
 pub mod text;
 pub mod timeline;
 pub mod topics;

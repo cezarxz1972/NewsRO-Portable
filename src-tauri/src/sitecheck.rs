@@ -61,11 +61,11 @@ pub async fn open_site_check(app: AppHandle, source: String) -> Result<(), Strin
         });
     // Portable build: this second window shares the main window's profile inside NewsRO-Date, so
     // nothing is written to %LOCALAPPDATA% and both windows run in one WebView2 process.
+    let places = crate::place::places(&app).map_err(|e| e.to_string())?;
     if crate::place::PORTABLE {
-        builder = builder.data_directory(crate::place::places(&app).map_err(|e| e.to_string())?.web);
+        builder = builder.data_directory(places.web);
     }
-    builder
-        .build()
+    crate::place::with_temp(places.temp.as_deref(), || builder.build())
         .map(|_| ())
         .map_err(|e| format!("Fereastra nu s-a putut deschide ({e})."))
 }

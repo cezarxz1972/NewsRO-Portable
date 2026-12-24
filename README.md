@@ -12,7 +12,8 @@ NewsRO într-un singur folder: îl dezarhivezi și deschizi `NewsRO.exe`. Nu are
 ## Ce face diferit
 
 - **Datele stau lângă program**, în `NewsRO-Date`: baza de date, imaginile și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
-- **Notificările** (oprite implicit) au nevoie de un nume în registry cât timp rulează aplicația; e șters la închidere. Windows își poate păstra propria setare pentru notificări.
+- **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite și iconițele afișate, pentru orice program.
+- **Fișierele temporare** ale bazei de date și ale ferestrei stau tot în `NewsRO-Date`, în `temp`, golit la fiecare pornire.
 - **Proxy de companie**: folosește proxy-ul din setările Windows, inclusiv cel dat printr-un script PAC, și certificatele instalate în Windows.
 - **SmartScreen rămâne pornit** în fereastra aplicației.
 - Are nevoie de **WebView2 Runtime**, care vine cu Windows 11 și Microsoft 365. Dacă lipsește, NewsRO spune asta și se închide.
@@ -77,7 +78,7 @@ ui                   index.html, styles.css, app.js, views.js, personal.js (own 
 
 - `newsro-core` uses reqwest (rustls with ring, gzip, brotli, HTTP/2), quick-xml, scraper, rusqlite (bundled SQLite), image and chrono-tz (all dates are Europe/Bucharest).
 - Everything the UI does goes through typed `#[tauri::command]`s: `get_feed`, `get_latest`, `search_local`, `search_archives`, `detect_date`, `date_archive`, `get_article`, `resolve_video`, the library commands, `power_status` and `app_info`.
-- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/` and `web/` in `NewsRO-Date` next to the exe.
+- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/`, `web/` and `temp/` in `NewsRO-Date` next to the exe.
 
 ## Building locally
 

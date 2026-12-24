@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod alerts;
+mod balloon;
 mod commands;
 mod editorial;
 mod place;
@@ -142,8 +143,10 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)
         .setup(|app| {
             let places = place::places(app.handle())?;
-            let (data, cache) = (places.data, places.cache.join("thumbs"));
+            let (data, cache) = (places.data.clone(), places.cache.join("thumbs"));
             std::fs::create_dir_all(&data)?;
+            place::prepare_temp(&places)?;
+            alerts::forget_app_id(app.handle());
             let store = Arc::new(Store::open(&data.join("newsro.sqlite")).map_err(|e| e.to_string())?);
             let engine = Arc::new(Engine::new(store.clone(), Some(&cache), EngineConfig::default()));
             engine.reload_sources();
@@ -151,7 +154,7 @@ fn main() {
             // WebView2 profile caches (HTTP, code, GPU shader): transient, trimmed by maintenance.
             let ebwebview = places.web.join("EBWebView").join("Default");
             let web = ["Cache", "Code Cache", "GPUCache"].iter().map(|d| ebwebview.join(d)).collect();
-            let maintenance = Arc::new(CacheMaintenanceService::new(store.clone(), Some(cache.clone()), web, Some(places.cache)));
+            let maintenance = Arc::new(CacheMaintenanceService::new(store.clone(), Some(cache.clone()), web, Some(places.cache.clone())));
             app.manage(extras::PendingBackup::default());
             app.manage(AppState {
                 engine,
@@ -172,9 +175,9 @@ fn main() {
             alerts::spawn_background_checks(app.handle().clone());
             let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
             if place::PORTABLE {
-                window = window.data_directory(places.web);
+                window = window.data_directory(places.web.clone());
             }
-            let window = window.build()?;
+            let window = place::with_temp(places.temp.as_deref(), || window.build())?;
             webview::configure(&window);
             let _ = window.show();
             Ok(())
@@ -226,11 +229,7 @@ fn main() {
         })
         .build(context)
         .expect("NewsRO failed to start")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                alerts::forget_app_id(app);
-            }
-        });
+        .run(|_, _| {});
 }
 
 /// Minimized ⇄ restored: suspend or resume background work and the WebView2 renderer.
