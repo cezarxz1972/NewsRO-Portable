@@ -1,0 +1,60 @@
+# An employee without administrator rights unzips the folder, uses NewsRO, closes it and opens it
+# again. Then: did anything land outside the folder?
+param([Parameter(Mandatory)][string]$Zip)
+. "$PSScriptRoot/tester.ps1"
+New-Tester
+$exe = Expand-App $Zip 'C:\Lucru\NewsRO test'
+$folder = Split-Path $exe
+$home2 = "C:\Users\angajat"
+$list = { Get-ChildItem $home2 -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object FullName }
+Start-Sleep -Seconds 3
+$before = & $list
+$programs = @("$env:ProgramData", $env:ProgramFiles, ${env:ProgramFiles(x86)}) | ForEach-Object { Get-ChildItem $_ -Force -Name }
+
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$p = Start-App $exe
+$window = Wait-Window $p
+Say "Window after $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s, started by an account without administrator rights"
+$owner = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" | Invoke-CimMethod -MethodName GetOwnerSid).Sid
+if ($owner -ne $Sid) { throw "NewsRO runs as $owner" }
+Start-Sleep -Seconds 25
+$p.Refresh()
+if ($p.HasExited) { throw "NewsRO closed by itself with code $($p.ExitCode)" }
+if ([NewsRO.Win32]::IsHungAppWindow($window)) { throw 'The window is not responding' }
+Save-Desktop 'person.png'
+
+$second = Start-App $exe
+if (-not $second.WaitForExit(15000)) { throw 'A second copy stayed open' }
+
+$p.CloseMainWindow() | Out-Null
+if (-not $p.WaitForExit(15000)) { throw 'NewsRO did not close when asked' }
+Start-Sleep -Seconds 4
+
+$data = Join-Path $folder 'NewsRO-Date'
+foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'web\EBWebView') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
+$pictures = @(Get-ChildItem (Join-Path $data 'cache\thumbs') -Recurse -File).Count
+if ($pictures -lt 5) { throw "Only $pictures pictures were saved: the news did not load" }
+$size = [math]::Round((Get-ChildItem $folder -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
+Say "Everything is in the folder: $pictures pictures, $size MB in total"
+
+$new = & $list | Where-Object { $before -notcontains $_ }
+$ours = @($new | Where-Object { $_ -match 'newsro|EBWebView' })
+Write-Host "New files in the account's profile (Windows writes its own while any program runs):"; $new | ForEach-Object { Write-Host "  $_" }
+if ($ours) { throw "Files outside the folder: $($ours -join ', ')" }
+$programsNow = @("$env:ProgramData", $env:ProgramFiles, ${env:ProgramFiles(x86)}) | ForEach-Object { Get-ChildItem $_ -Force -Name }
+if ($programsNow -match 'newsro') { throw 'Something was installed' }
+foreach ($k in 'Software\Classes\AppUserModelId', 'Software\Microsoft\Windows\CurrentVersion\Uninstall', 'Software\Microsoft\Windows\CurrentVersion\Run') {
+  $hits = & reg query "HKU\$Sid\$k" /s /f newsro 2>$null | Select-String -SimpleMatch 'newsro'
+  if ($hits) { throw "Left in the registry: $hits" }
+}
+Say 'Nothing of NewsRO in the account profile, Program Files, ProgramData, startup or uninstall lists'
+
+# The folder is moved (another laptop, a stick) and still works with its data.
+Move-Item $folder 'C:\Lucru\Mutat'
+$p = Start-App 'C:\Lucru\Mutat\NewsRO.exe'
+Wait-Window $p | Out-Null
+Start-Sleep -Seconds 5
+$p.CloseMainWindow() | Out-Null
+if (-not $p.WaitForExit(15000)) { throw 'NewsRO did not close after the folder was moved' }
+Say 'The moved folder still opens'
+exit 0

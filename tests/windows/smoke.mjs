@@ -1,9 +1,9 @@
 // Drives the real NewsRO.exe (real WebView2, real Rust backend, live news sites) through the
 // DevTools protocol and checks each feature. Usage: node smoke.mjs <NewsRO.exe> <output dir>
-// Port 9333 is opened by a machine policy that build-windows.yml sets, not by the app.
+// Port 9333 is opened by a machine policy that portable.yml sets, not by the app.
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [exe, out] = process.argv.slice(2);
@@ -257,7 +257,7 @@ await check('Notification reaches Windows', async () => {
   await page.click('#al-test');
   await sleep(3000);
   await shot('alerte');
-  const list = powershell(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('ro.newsro.windows') | ForEach-Object { $_.Content.GetXml() }`);
+  const list = powershell(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('ro.newsro.portable') | ForEach-Object { $_.Content.GetXml() }`);
   need(list.includes('Alertele NewsRO'), list.slice(0, 200) || 'the notification list is empty');
 });
 
@@ -289,6 +289,15 @@ await check('Saved article and settings survive a restart', async () => {
 
 await check('No errors inside the interface', async () => { need(!errors.length, errors.slice(0, 5).join(' | ')); });
 await quit().catch(() => {});
+
+await check('Nothing is left outside the portable folder', () => {
+  need(existsSync(join(dirname(exe), 'NewsRO-Date', 'newsro.sqlite')), 'the database is not next to NewsRO.exe');
+  for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA]) {
+    for (const id of ['ro.newsro.portable', 'ro.newsro.windows']) need(!existsSync(join(base, id)), `${base}\\${id} exists`);
+  }
+  const key = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']);
+  need(key.status !== 0, 'the notification name is still in the registry');
+});
 finish();
 
 function finish() {

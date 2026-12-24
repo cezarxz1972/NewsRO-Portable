@@ -169,11 +169,25 @@ fn register_app_id(app: &AppHandle, id: &str) {
             unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, value.as_ptr().cast(), (value.len() * 2) as u32) };
         };
         set("DisplayName", "NewsRO");
-        if let Ok(dir) = app.path().app_data_dir() {
-            let icon = dir.join("notification.png");
+        if let Ok(places) = crate::place::places(app) {
+            let icon = places.data.join("notification.png");
             if std::fs::write(&icon, include_bytes!("../icons/128x128.png")).is_ok() {
                 set("IconUri", &icon.display().to_string());
             }
         }
     });
+}
+
+/// The portable app takes back the name it registered for notifications, so nothing stays in the
+/// registry after it closes.
+pub fn forget_app_id(app: &AppHandle) {
+    #[cfg(windows)]
+    if crate::place::PORTABLE {
+        use windows_sys::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+        let key: Vec<u16> = format!("Software\\Classes\\AppUserModelId\\{}", app.config().identifier).encode_utf16().chain([0]).collect();
+        // SAFETY: the key is a NUL-terminated UTF-16 buffer that outlives the call.
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr()) };
+    }
+    #[cfg(not(windows))]
+    let _ = app;
 }

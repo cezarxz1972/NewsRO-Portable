@@ -1,17 +1,25 @@
-# NewsRO for Windows
+# NewsRO portabil pentru Windows
 
-A native Windows 10/11 news reader for the six big Romanian outlets (Digi24, Știrile ProTV, Observator, Agerpres, Kanal D, HotNews). It is the Windows sibling of the NewsRO macOS app and is built with **Tauri v2**: a small Rust backend and a plain HTML/CSS/JS interface rendered by the system WebView2. No Electron, no frontend framework, no bundled Node.js.
+NewsRO într-un singur folder: îl dezarhivezi și deschizi `NewsRO.exe`. Nu are installer, nu cere drepturi de administrator și nu scrie nimic în afara folderului lui. Repository privat, pornit din [NewsRO-Windows](https://github.com/cezarxz1972/NewsRO-Windows).
 
-## Download
+## Descarcă
 
-Every push to `main`, every pull request and every manual run of **Build Windows** produces two downloads:
+**Releases → NewsRO portabil (draft) → `NewsRO-Portabil.zip`**. E ultima versiune care a trecut toate testele.
 
-1. Open the repository's **Actions** tab and pick the latest green **Build Windows** run.
-2. Under **Artifacts**, download one of:
-   - **NewsRO-Installer**: `NewsRO-Setup.exe`, a per-user NSIS installer (no admin rights). It installs the WebView2 runtime silently if it is missing.
-   - **NewsRO-Portable**: a zip holding `NewsRO.exe`. Unzip and run. It needs the WebView2 runtime, which Windows 11 and up-to-date Windows 10 already have.
+1. Dezarhivează folderul unde ai voie să salvezi fișiere (Documente, Desktop, stick USB).
+2. Deschide `NewsRO.exe`.
 
-The executables are not code-signed yet, so SmartScreen may ask for confirmation the first time ("More info" → "Run anyway").
+## Ce face diferit
+
+- **Datele stau lângă program**, în `NewsRO-Date`: baza de date, imaginile și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
+- **Notificările** (oprite implicit) au nevoie de un nume în registry cât timp rulează aplicația; e șters la închidere. Windows își poate păstra propria setare pentru notificări.
+- **Proxy de companie**: folosește proxy-ul din setările Windows, inclusiv cel dat printr-un script PAC, și certificatele instalate în Windows.
+- **SmartScreen rămâne pornit** în fereastra aplicației.
+- Are nevoie de **WebView2 Runtime**, care vine cu Windows 11 și Microsoft 365. Dacă lipsește, NewsRO spune asta și se închide.
+
+Programul nu este semnat digital. Dacă politica firmei permite doar programe aprobate (AppLocker, WDAC), doar departamentul IT îl poate permite.
+
+**Nu face public acest repository:** conține iconița aleasă de Cezar, care seamănă cu cea Apple News.
 
 ## Features
 
@@ -57,7 +65,7 @@ ui                   index.html, styles.css, app.js, views.js, personal.js (own 
 
 - `newsro-core` uses reqwest (rustls with ring, gzip, brotli, HTTP/2), quick-xml, scraper, rusqlite (bundled SQLite), image and chrono-tz (all dates are Europe/Bucharest).
 - Everything the UI does goes through typed `#[tauri::command]`s: `get_feed`, `get_latest`, `search_local`, `search_archives`, `detect_date`, `date_archive`, `get_article`, `resolve_video`, the library commands, `power_status` and `app_info`.
-- Data lives in `%APPDATA%\ro.newsro.windows\newsro.sqlite` (articles, authors, saved, history, settings) and thumbnails in `%LOCALAPPDATA%\ro.newsro.windows\thumbs`.
+- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/` and `web/` in `NewsRO-Date` next to the exe.
 
 ## Building locally
 
@@ -71,7 +79,7 @@ On Windows 10/11:
 cargo test -p newsro-core          # core tests (also run on Linux/macOS)
 cd src-tauri
 cargo tauri dev                    # run with hot reload of ui/
-cargo tauri build --bundles nsis   # target\release\NewsRO.exe + target\release\bundle\nsis\*-setup.exe
+cargo tauri build --no-bundle      # target\release\NewsRO.exe
 ```
 
 No Node.js is needed: the UI is static files in `ui/`.
@@ -80,7 +88,7 @@ No Node.js is needed: the UI is static files in `ui/`.
 
 `cargo test` runs the core suite: unit tests for text folding, Romanian date parsing, feed and sitemap parsing, clustering, search, the SQLite store and image caches, plus integration tests on real captures of all six outlets (feeds, homepages and articles in `crates/newsro-core/tests/fixtures`). The CI workflow runs them on Linux before building on Windows.
 
-Then `try-it` installs the finished `NewsRO-Setup.exe` on fresh Windows Server 2025 and Windows 11 machines: `tests/windows/launch.ps1` starts it like a person would (window, memory, second launch, minimize) and `tests/windows/smoke.mjs` uses every view against the live sites. The run's summary shows the results; screenshots are in the `Test-report-*` artifacts.
+Then `try-it` uses the finished zip on fresh Windows machines: `person.ps1` runs it from an account without administrator rights and looks for files left outside the folder, `company.ps1` tries a PAC proxy, a read-only folder and a missing WebView2, and `smoke.mjs` uses every view against the live sites.
 
 ## Credits
 
