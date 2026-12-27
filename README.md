@@ -12,7 +12,7 @@ NewsRO într-un singur folder: îl dezarhivezi și deschizi `NewsRO.exe`. Nu are
 ## Ce face diferit
 
 - **Datele stau lângă program**, în `data`: baza de date cu indexul de căutare, cache-urile arhivei, imaginile, setările, jurnalul de erori (`jurnal.txt`) și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
-- **Un folder `NewsRO-Date`** de la versiunile 1.0–1.2 devine `data` la prima pornire, cu tot ce conține. Dacă există deja un `data` folosit, articolele salvate, setările și marcajele din cel vechi se adaugă, iar baza veche rămâne în `data/NewsRO-Date`.
+- **Un folder `NewsRO-Date`** de la versiunile 1.0–1.2 devine `data` la prima pornire, cu tot ce conține. Copiat lângă un `data` în care nu ai salvat încă nimic, îi ia locul. Dacă ai salvat ceva, articolele, site-urile, dosarele, istoricul și marcajele vechi se adaugă la cele noi, iar baza veche rămâne în `data/NewsRO-Date`.
 - **O singură copie deodată** pe același folder, chiar dacă e pe un disc comun: a doua spune că folderul e folosit și se închide. O bază de date deteriorată se păstrează cu alt nume, iar știrile salvate, dosarele, site-urile și setările care se mai pot citi trec în una nouă.
 - **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite, iconițele afișate, pentru orice program. Componenta Microsoft WebView2, care desenează fereastra, își notează în registry versiunea și starea, ca în Teams sau Outlook; NewsRO nu poate opri asta.
 - **„Salvează ca” și „Alege fișierul”** sunt ferestre ale NewsRO. Cele din Windows scriu în registry folderele și fișierele alese.
