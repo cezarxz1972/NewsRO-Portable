@@ -11,10 +11,13 @@ NewsRO într-un singur folder: îl dezarhivezi și deschizi `NewsRO.exe`. Nu are
 
 ## Ce face diferit
 
-- **Datele stau lângă program**, în `NewsRO-Date`: baza de date, imaginile și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
-- **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite și iconițele afișate, pentru orice program.
-- **Fișierele temporare** ale bazei de date și ale ferestrei stau tot în `NewsRO-Date`, în `temp`, golit la fiecare pornire.
-- **Proxy de companie**: folosește proxy-ul din setările Windows, inclusiv cel dat printr-un script PAC, și certificatele instalate în Windows.
+- **Datele stau lângă program**, în `data`: baza de date cu indexul de căutare, cache-urile arhivei, imaginile, setările, jurnalul de erori (`jurnal.txt`) și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
+- **Un folder `NewsRO-Date`** de la versiunile 1.0–1.2 devine `data` la prima pornire, cu tot ce conține. Dacă există deja un `data` folosit, articolele salvate, setările și marcajele din cel vechi se adaugă, iar baza veche rămâne în `data/NewsRO-Date`.
+- **O singură copie deodată** pe același folder, chiar dacă e pe un disc comun: a doua spune că folderul e folosit și se închide. O bază de date deteriorată se păstrează cu alt nume și NewsRO pornește cu una nouă.
+- **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite, iconițele afișate și folderele alese la „Salvează ca”, pentru orice program.
+- **Fișierele temporare** ale bazei de date și ale ferestrei stau tot în `data`, în `temp`, golit la fiecare pornire. Pornit direct din arhiva zip, NewsRO cere întâi să o dezarhivezi, pentru că acolo Windows șterge datele.
+- **Proxy de companie**: folosește proxy-ul din setările Windows, inclusiv cel detectat automat sau dat printr-un script PAC, și certificatele instalate în Windows. Când laptopul schimbă rețeaua, proxy-ul se caută din nou. Un proxy care cere utilizator și parolă (NTLM, Kerberos) nu este suportat.
+- **Certificatele site-urilor** sunt verificate de NewsRO, ca în Chrome, fără listele de revocare pe care Windows le-ar salva în AppData.
 - **SmartScreen rămâne pornit** în fereastra aplicației.
 - Are nevoie de **WebView2 Runtime**, care vine cu Windows 11 și Microsoft 365. Dacă lipsește, NewsRO spune asta și se închide.
 
@@ -79,7 +82,7 @@ ui                   index.html, styles.css, app.js, views.js, personal.js (own 
 
 - `newsro-core` uses reqwest (rustls with ring, gzip, brotli, HTTP/2), quick-xml, scraper, rusqlite (bundled SQLite), image and chrono-tz (all dates are Europe/Bucharest).
 - Everything the UI does goes through typed `#[tauri::command]`s: `get_feed`, `get_latest`, `research_start`, `research_command`, `detect_date`, `date_archive`, `get_article`, `resolve_video`, the library commands, `power_status` and `app_info`.
-- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/`, `web/` and `temp/` in `NewsRO-Date` next to the exe.
+- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/`, `web/` and `temp/` in `data` next to the exe. `newsro_core::portable` finds, moves, locks and repairs that folder, `pac.rs` finds the company proxy, `tls.rs` checks certificates and `dialogs.rs` opens the file windows.
 
 ## Building locally
 
@@ -102,7 +105,7 @@ No Node.js is needed: the UI is static files in `ui/`.
 
 `cargo test` runs the core suite: unit tests for text folding, Romanian date parsing, feed and sitemap parsing, clustering, search, the SQLite store and image caches, plus integration tests on real captures of all six outlets (feeds, homepages and articles in `crates/newsro-core/tests/fixtures`). The CI workflow runs them on Linux before building on Windows.
 
-Then `try-it` uses the finished zip on fresh Windows machines: `person.ps1` runs it from an account without administrator rights and looks for files left outside the folder, `company.ps1` tries a PAC proxy, a read-only folder and a missing WebView2, and `smoke.mjs` uses every view against the live sites.
+Then `try-it` uses the finished zip on fresh Windows machines: `person.ps1` runs it from an account without administrator rights, looks for files left outside the folder, moves the folder, takes over a `NewsRO-Date` and starts it from inside the zip; `company.ps1` tries a PAC proxy, a read-only folder and a missing WebView2; `smoke.mjs` uses every view against the live sites while Process Monitor records every file and registry change, and `isolation.py` fails the check if NewsRO made one outside its folder.
 
 ## Credits
 
