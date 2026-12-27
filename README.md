@@ -70,7 +70,7 @@ Keyboard (`F1` shows all): `Ctrl+K` search, `Ctrl+Shift+F` online search, `Ctrl+
 
 ## Memory and battery design
 
-Target: well under 100 MB total RAM in normal use.
+Measured on Windows Server 2025 with the news open: 121–129 MB private memory, of which NewsRO.exe has 36–42 MB and WebView2 the rest; 45–49 MB minimized, with 0.02–0.12 s of processor time in 30 s. The target of 100 MB with the window open is not met: WebView2 alone takes 82–90 MB.
 
 - **Thumbnails** are downloaded and downsampled in Rust (240, 640 or 960 px edge, JPEG q78) and served through a custom `thumb` protocol, so the WebView never decodes full-size images. A 15 MB in-memory LRU and a 50 MB on-disk LRU hold them.
 - Lists use lazy images, `content-visibility` and a capped DOM.
