@@ -2,8 +2,8 @@
 // DevTools protocol and checks each feature. Usage: node smoke.mjs <NewsRO.exe> <output dir>
 // Port 9333 is opened by a machine policy that build-windows.yml sets, not by the app.
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [exe, out] = process.argv.slice(2);
@@ -55,6 +55,8 @@ const windowShown = () => powershell(`Add-Type -Namespace N -Name W -MemberDefin
 /** What the X button does. taskkill may pick another window of the process. */
 const closeWindow = () => powershell(`Add-Type -Namespace N -Name C -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; [N.C]::PostMessageW([N.C]::FindWindowW([IntPtr]::Zero, 'NewsRO'), 16, [IntPtr]::Zero, [IntPtr]::Zero)`);
 const registered = () => spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\AppUserModelId\\ro.newsro.portable']).status === 0;
+/** Types a path into the open or save window that Windows shows for NewsRO, and confirms it. */
+const answerDialog = (path) => powershell(`Add-Type -AssemblyName System.Windows.Forms; Add-Type -Namespace N -Name D -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, IntPtr t); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'; for ($i = 0; $i -lt 50; $i++) { $h = [N.D]::FindWindowW('#32770', [IntPtr]::Zero); if ($h -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 200 }; if ($h -eq [IntPtr]::Zero) { 'no window' } else { Start-Sleep 2; [void][N.D]::SetForegroundWindow($h); [Windows.Forms.SendKeys]::SendWait('${path}{ENTER}'); Start-Sleep 2; 'answered' }`);
 const invoke = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [cmd, args]);
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -314,6 +316,11 @@ await check('Statistics, source health and picking for the press review', async 
   await page.click('#page .row');
   need(await page.isEnabled('[data-review="csv"]'), 'nothing was picked');
   await shot('revista-presei');
+  const csv = join(resolve(out), 'revista-presei.csv');
+  await page.click('[data-review="csv"]');
+  const said = answerDialog(csv);
+  need(existsSync(csv), `the file was not saved: ${said}`);
+  need(readFileSync(csv).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), 'Excel would not see the diacritics');
   await page.click('#pick-done');
   return `${healthy} healthy outlets`;
 });
@@ -397,6 +404,21 @@ await check('Folder gathers matching stories', async () => {
   return page.textContent('#view-subtitle');
 });
 
+await check('Backup file is written and read back', async () => {
+  const file = join(resolve(out), 'copie-de-rezerva.json');
+  const begin = (cmd) => page.evaluate((c) => { window.answer = null; window.__TAURI__.core.invoke(c).then((r) => { window.answer = { r }; }, (e) => { window.answer = { e: String(e) }; }); }, cmd);
+  const end = () => page.waitForFunction(() => window.answer, null, { timeout: 15000 }).then((h) => h.jsonValue());
+  await begin('export_backup');
+  answerDialog(file);
+  const written = await end();
+  need(existsSync(file) && written.r, `not written: ${JSON.stringify(written)}`);
+  await begin('choose_backup');
+  answerDialog(file);
+  const read = await end();
+  need(read.r?.contents, `not read: ${JSON.stringify(read)}`);
+  return read.r.contents;
+});
+
 await check('Notification reaches Windows', async () => {
   await view('settings');
   await page.click('#al-on');
@@ -442,7 +464,7 @@ await check('No errors inside the interface', async () => { need(!errors.length,
 await quit().catch(() => {});
 
 await check('Nothing is left outside the portable folder', () => {
-  for (const part of ['newsro.sqlite', 'cache/thumbs', 'cache/sitemaps', 'web/EBWebView', 'temp']) need(existsSync(join(dirname(exe), 'NewsRO-Date', part)), `${part} is not next to NewsRO.exe`);
+  for (const part of ['newsro.sqlite', 'cache/thumbs', 'cache/sitemaps', 'web/EBWebView', 'temp']) need(existsSync(join(dirname(exe), 'data', part)), `${part} is not next to NewsRO.exe`);
   for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA]) {
     for (const id of ['ro.newsro.portable', 'ro.newsro.windows']) need(!existsSync(join(base, id)), `${base}\\${id} exists`);
   }

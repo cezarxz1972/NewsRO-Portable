@@ -18,7 +18,7 @@ Say "Window after $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s, started by
 $owner = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" | Invoke-CimMethod -MethodName GetOwnerSid).Sid
 if ($owner -ne $Sid) { throw "NewsRO runs as $owner" }
 # Give the news time to load and its thumbnails to reach the folder (slow runner networks vary).
-$thumbs = Join-Path $folder 'NewsRO-Date\cache\thumbs'
+$thumbs = Join-Path $folder 'data\cache\thumbs'
 $pictures = 0
 for ($i = 0; $i -lt 24 -and $pictures -lt 2; $i++) {
   Start-Sleep -Seconds 2
@@ -35,7 +35,7 @@ if (-not $second.WaitForExit(15000)) { throw 'A second copy stayed open' }
 Close-App $p
 Start-Sleep -Seconds 4
 
-$data = Join-Path $folder 'NewsRO-Date'
+$data = Join-Path $folder 'data'
 foreach ($f in 'newsro.sqlite', 'cache\thumbs', 'cache\sitemaps', 'web\EBWebView', 'temp') { if (-not (Test-Path (Join-Path $data $f))) { throw "Missing from the portable folder: $f" } }
 $pictures = @(Get-ChildItem (Join-Path $data 'cache\thumbs') -Recurse -File).Count
 if ($pictures -lt 1) { throw "No pictures were cached in the folder in $((2*$i)) s: the news did not load" }
@@ -70,4 +70,38 @@ Wait-Window $p | Out-Null
 Start-Sleep -Seconds 5
 Close-App $p
 Say 'The moved folder still opens'
+
+# A folder from version 1.2 or older (NewsRO-Date) becomes `data`, with everything in it.
+Start-Sleep -Seconds 4
+$articles = (Get-Item C:\Lucru\Mutat\data\newsro.sqlite).Length
+Rename-Item C:\Lucru\Mutat\data NewsRO-Date
+$p = Start-App 'C:\Lucru\Mutat\NewsRO.exe'
+Wait-Window $p | Out-Null
+Start-Sleep -Seconds 3
+if ((Test-Path C:\Lucru\Mutat\NewsRO-Date) -or (Get-Item C:\Lucru\Mutat\data\newsro.sqlite).Length -lt $articles) { throw 'The older folder was not taken over' }
+if (-not (Test-Path C:\Lucru\Mutat\data\in-folosinta)) { throw 'The folder is not kept for the running copy' }
+Close-App $p
+Say 'NewsRO-Date from an older version was taken over'
+
+# The folder is open on another computer (shared drive): a clear message, the database is not touched.
+Start-Sleep -Seconds 3
+$other = [IO.File]::Open('C:\Lucru\Mutat\data\in-folosinta', 'OpenOrCreate', 'ReadWrite', 'None')
+$p = Start-App 'C:\Lucru\Mutat\NewsRO.exe'
+$text = Read-Message
+if ($text -notmatch 'deja folosit') { throw "Unexpected message: $text" }
+if (-not $p.WaitForExit(10000)) { throw 'NewsRO stayed open after the message' }
+$other.Close()
+Say 'Folder open elsewhere: explained, then closed'
+
+# Opened from inside the zip, Windows runs a copy from the account's Temp folder: nothing may be kept there.
+$inZip = 'C:\Users\angajat\AppData\Local\Temp\Temp1_NewsRO-Portabil.zip\NewsRO'
+New-Item -ItemType Directory -Force $inZip | Out-Null
+Copy-Item C:\Lucru\Mutat\NewsRO.exe $inZip
+& icacls (Split-Path $inZip) /grant "*${Sid}:(OI)(CI)M" | Out-Null
+$p = Start-App "$inZip\NewsRO.exe"
+$text = Read-Message
+if ($text -notmatch 'Dezarhivează') { throw "Unexpected message: $text" }
+if (-not $p.WaitForExit(10000)) { throw 'NewsRO stayed open after the message' }
+if (Test-Path "$inZip\data") { throw 'It kept data in the Temp folder' }
+Say 'Opened from inside the zip: explained, then closed'
 exit 0
