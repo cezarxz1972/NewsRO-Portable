@@ -78,26 +78,30 @@ fn hold(dir: &Path) -> std::io::Result<std::fs::File> {
     }
 }
 
-/// Opens the database. The portable one may be damaged by a stick pulled out too early, or have an
-/// older folder beside it; the person hears about both.
-pub fn open_store(places: &Places) -> Result<Store, String> {
-    if !PORTABLE {
-        return Store::open(&places.data.join("newsro.sqlite")).map_err(|e| e.to_string());
+/// The database, or a sentence the person can act on. A damaged file is set aside, never deleted,
+/// and what they made (saved stories, folders, sites, settings) is carried over. A `NewsRO-Date`
+/// beside the portable folder is taken over. The text is for the window to show once.
+pub fn open_store(places: &Places) -> Result<(Store, Option<String>), String> {
+    let path = places.data.join(portable::DATABASE);
+    let opened = Store::open_or_recover(&path, now_ms()).map_err(|e| {
+        format!(
+            "NewsRO nu poate deschide baza de date:\n{}\n\nMotiv: {e}\n\nVerifică dacă este loc liber pe disc și dacă alt program (antivirus, copie de siguranță) ține fișierul deschis, apoi pornește din nou NewsRO.",
+            path.display()
+        )
+    })?;
+    let mut said = Vec::new();
+    if let Some(copy) = opened.damaged_copy {
+        said.push(format!("Baza de date era deteriorată. NewsRO a pornit cu una nouă și a păstrat ce a putut citi din știrile salvate, dosare, site-uri și setări. Fișierul vechi este în {}.", copy.display()));
     }
-    let (store, damaged) = portable::open_store(&places.data, &stamp("%Y%m%d-%H%M%S")).map_err(|e| e.to_string())?;
-    if let Some(aside) = damaged {
-        note("Baza de date era deteriorată și a fost pusă deoparte.");
-        tell(&format!("Baza de date NewsRO era deteriorată, poate pentru că stick-ul a fost scos prea devreme. NewsRO pornește cu una nouă.\n\nCea veche este păstrată aici:\n{}\n\nDacă ai o copie de rezervă, o poți importa din Setări.", aside.display()));
-    }
-    match portable::absorb(&base()?, &places.data, &store, now_ms()) {
+    let absorbed = if PORTABLE { portable::absorb(&base()?, &places.data, &opened.store, now_ms()) } else { None };
+    match absorbed {
         Some(Absorbed::Added(what)) => note(&format!("Preluat din NewsRO-Date: {what}")),
-        Some(Absorbed::Unreadable(kept)) => {
-            note("Folderul NewsRO-Date nu a putut fi citit.");
-            tell(&format!("Lângă NewsRO era un folder NewsRO-Date care nu poate fi citit. Este păstrat aici:\n{}", kept.display()));
-        }
+        Some(Absorbed::Damaged(what, kept)) => said.push(format!("Folderul NewsRO-Date de lângă NewsRO era deteriorat. NewsRO a preluat ce a putut citi ({what}) și l-a păstrat în {}.", kept.display())),
+        Some(Absorbed::Unreadable(kept)) => said.push(format!("Folderul NewsRO-Date de lângă NewsRO nu a putut fi citit. Este păstrat în {}.", kept.display())),
         None => {}
     }
-    Ok(store)
+    said.iter().for_each(|text| note(text));
+    Ok((opened.store, (!said.is_empty()).then(|| said.join("\n\n"))))
 }
 
 /// Empties the portable folder's own Temp and gives it to SQLite. Runs before the database opens
