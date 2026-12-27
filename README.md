@@ -14,7 +14,8 @@ NewsRO într-un singur folder: îl dezarhivezi și deschizi `NewsRO.exe`. Nu are
 - **Datele stau lângă program**, în `data`: baza de date cu indexul de căutare, cache-urile arhivei, imaginile, setările, jurnalul de erori (`jurnal.txt`) și profilul WebView2. Muți folderul, muți tot; ștergi folderul, nu rămâne nimic din NewsRO.
 - **Un folder `NewsRO-Date`** de la versiunile 1.0–1.2 devine `data` la prima pornire, cu tot ce conține. Dacă există deja un `data` folosit, articolele salvate, setările și marcajele din cel vechi se adaugă, iar baza veche rămâne în `data/NewsRO-Date`.
 - **O singură copie deodată** pe același folder, chiar dacă e pe un disc comun: a doua spune că folderul e folosit și se închide. O bază de date deteriorată se păstrează cu alt nume și NewsRO pornește cu una nouă.
-- **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite, iconițele afișate și folderele alese la „Salvează ca”, pentru orice program.
+- **Fără registry**: NewsRO nu scrie nimic acolo, nici pentru notificări (oprite implicit), care apar printr-o iconiță pusă lângă ceas câteva secunde. Windows ține propriile liste cu programele pornite, iconițele afișate, pentru orice program. Componenta Microsoft WebView2, care desenează fereastra, își notează în registry versiunea și starea, ca în Teams sau Outlook; NewsRO nu poate opri asta.
+- **„Salvează ca” și „Alege fișierul”** sunt ferestre ale NewsRO. Cele din Windows scriu în registry folderele și fișierele alese.
 - **Fișierele temporare** ale bazei de date și ale ferestrei stau tot în `data`, în `temp`, golit la fiecare pornire. Pornit direct din arhiva zip, NewsRO cere întâi să o dezarhivezi, pentru că acolo Windows șterge datele.
 - **Proxy de companie**: folosește proxy-ul din setările Windows, inclusiv cel detectat automat sau dat printr-un script PAC, și certificatele instalate în Windows. Când laptopul schimbă rețeaua, proxy-ul se caută din nou. Un proxy care cere utilizator și parolă (NTLM, Kerberos) nu este suportat.
 - **Certificatele site-urilor** sunt verificate de NewsRO, ca în Chrome, fără listele de revocare pe care Windows le-ar salva în AppData.
@@ -82,7 +83,7 @@ ui                   index.html, styles.css, app.js, views.js, personal.js (own 
 
 - `newsro-core` uses reqwest (rustls with ring, gzip, brotli, HTTP/2), quick-xml, scraper, rusqlite (bundled SQLite), image and chrono-tz (all dates are Europe/Bucharest).
 - Everything the UI does goes through typed `#[tauri::command]`s: `get_feed`, `get_latest`, `research_start`, `research_command`, `detect_date`, `date_archive`, `get_article`, `resolve_video`, the library commands, `power_status` and `app_info`.
-- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/`, `web/` and `temp/` in `data` next to the exe. `newsro_core::portable` finds, moves, locks and repairs that folder, `pac.rs` finds the company proxy, `tls.rs` checks certificates and `dialogs.rs` opens the file windows.
+- `src-tauri/src/place.rs` decides where files go. The cargo feature `portable` (on by default here) keeps `newsro.sqlite`, `cache/`, `web/` and `temp/` in `data` next to the exe. `newsro_core::portable` finds, moves, locks and repairs that folder, `pac.rs` finds the company proxy, `tls.rs` checks certificates and `dialogs.rs` with `ui/files.js` replace the Windows file dialogs.
 
 ## Building locally
 
