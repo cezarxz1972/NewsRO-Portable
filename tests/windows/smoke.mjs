@@ -1,6 +1,6 @@
 // Drives the real NewsRO.exe (real WebView2, real Rust backend, live news sites) through the
 // DevTools protocol and checks each feature. Usage: node smoke.mjs <NewsRO.exe> <output dir>
-// Port 9333 is opened by a machine policy that build-windows.yml sets, not by the app.
+// Port 9333 is opened by a machine policy that features.ps1 sets, not by the app.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
