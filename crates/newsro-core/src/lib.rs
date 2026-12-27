@@ -31,12 +31,13 @@ pub mod images;
 pub mod model;
 pub mod opml;
 pub mod net;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod pac;
 pub mod parse;
 pub mod period;
 pub mod pictures;
 pub mod plan;
+pub mod portable;
 pub mod protv;
 pub mod quality;
 pub mod quotes;

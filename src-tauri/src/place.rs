@@ -1,11 +1,17 @@
 //! Where NewsRO keeps its files. The installed app uses the user's AppData; the portable build
-//! (feature `portable`) keeps everything in `NewsRO-Date`, next to NewsRO.exe, and nowhere else.
+//! (feature `portable`) keeps everything in `data`, next to NewsRO.exe, and nowhere else. The
+//! folder itself is in `newsro_core::portable`; here is what the person is told about it.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use newsro_core::dates::now_ms;
+use newsro_core::portable::{self, Absorbed};
+use newsro_core::store::Store;
 
 pub const PORTABLE: bool = cfg!(feature = "portable");
-const FOLDER: &str = "NewsRO-Date";
 
+#[derive(Clone)]
 pub struct Places {
     /// Database and settings.
     pub data: PathBuf,
@@ -17,28 +23,69 @@ pub struct Places {
     pub temp: Option<PathBuf>,
 }
 
+/// Decided once: the folder must not change under a running app.
+static PLACES: OnceLock<Places> = OnceLock::new();
+/// Keeps other copies out of the portable folder until the program ends.
+static HELD: OnceLock<std::fs::File> = OnceLock::new();
+
 /// The portable layout: every path is inside `dir`.
 fn inside(dir: PathBuf) -> Places {
     Places { cache: dir.join("cache"), web: dir.join("web"), temp: Some(dir.join("temp")), data: dir }
 }
 
-/// The portable folder, created and proven writable.
-fn portable() -> Result<PathBuf, String> {
+/// The folder of NewsRO.exe.
+fn base() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = exe.parent().ok_or("NewsRO.exe has no folder")?.join(FOLDER);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}\n{e}", dir.display()))?;
-    let probe = dir.join(".scriere");
-    std::fs::write(&probe, b"").and_then(|()| std::fs::remove_file(&probe)).map_err(|e| format!("{}\n{e}", dir.display()))?;
-    Ok(dir)
+    Ok(exe.parent().ok_or("NewsRO.exe nu este într-un folder.")?.to_path_buf())
 }
 
+/// The first call, made by the only running copy, also settles the portable folder.
 pub fn places(app: &tauri::AppHandle) -> Result<Places, Box<dyn std::error::Error>> {
     use tauri::Manager;
-    if PORTABLE {
-        return Ok(inside(portable()?));
+    if let Some(known) = PLACES.get() {
+        return Ok(known.clone());
     }
-    let path = app.path();
-    Ok(Places { data: path.app_data_dir()?, cache: path.app_cache_dir()?, web: path.app_local_data_dir()?, temp: None })
+    let found = if PORTABLE {
+        let dir = portable::settle(&base()?)?;
+        match portable::hold(&dir) {
+            Ok(file) => drop(HELD.set(file)),
+            Err(e) if e.raw_os_error() == Some(SHARING_VIOLATION) => {
+                return Err("Folderul lui este deja folosit de un NewsRO deschis pe alt calculator sau în alt cont Windows. Închide-l acolo și pornește din nou.".into());
+            }
+            // Not every drive supports it; the folder was already proven writable.
+            Err(_) => {}
+        }
+        inside(dir)
+    } else {
+        let path = app.path();
+        Places { data: path.app_data_dir()?, cache: path.app_cache_dir()?, web: path.app_local_data_dir()?, temp: None }
+    };
+    Ok(PLACES.get_or_init(|| found).clone())
+}
+
+/// Windows' code for a file that another program keeps for itself.
+const SHARING_VIOLATION: i32 = 32;
+
+/// Opens the database. The portable one may be damaged by a stick pulled out too early, or have an
+/// older folder beside it; the person hears about both.
+pub fn open_store(places: &Places) -> Result<Store, String> {
+    if !PORTABLE {
+        return Store::open(&places.data.join("newsro.sqlite")).map_err(|e| e.to_string());
+    }
+    let (store, damaged) = portable::open_store(&places.data, &stamp("%Y%m%d-%H%M%S")).map_err(|e| e.to_string())?;
+    if let Some(aside) = damaged {
+        note("Baza de date era deteriorată și a fost pusă deoparte.");
+        tell(&format!("Baza de date NewsRO era deteriorată, poate pentru că stick-ul a fost scos prea devreme. NewsRO pornește cu una nouă.\n\nCea veche este păstrată aici:\n{}\n\nDacă ai o copie de rezervă, o poți importa din Setări.", aside.display()));
+    }
+    match portable::absorb(&base()?, &places.data, &store, now_ms()) {
+        Some(Absorbed::Added(what)) => note(&format!("Preluat din NewsRO-Date: {what}")),
+        Some(Absorbed::Unreadable(kept)) => {
+            note("Folderul NewsRO-Date nu a putut fi citit.");
+            tell(&format!("Lângă NewsRO era un folder NewsRO-Date care nu poate fi citit. Este păstrat aici:\n{}", kept.display()));
+        }
+        None => {}
+    }
+    Ok(store)
 }
 
 /// Empties the portable folder's own Temp and gives it to SQLite. Runs before the database opens
@@ -69,13 +116,27 @@ pub fn with_temp<T>(temp: Option<&Path>, open: impl FnOnce() -> T) -> T {
     result
 }
 
+/// Whether Windows started NewsRO.exe from inside the zip: it unpacks only that file into the
+/// account's Temp folder, which it empties later, with everything saved there.
+fn runs_from_archive(base: &Path) -> bool {
+    match (base.canonicalize(), std::env::temp_dir().canonicalize()) {
+        (Ok(base), Ok(temp)) => base.starts_with(temp),
+        _ => false,
+    }
+}
+
 /// Checks what the portable app needs before any window exists, and says plainly what is missing.
 /// Returns false when NewsRO cannot run.
 pub fn ready() -> bool {
     if !PORTABLE {
         return true;
     }
-    if let Err(e) = portable() {
+    let base = base();
+    if base.as_ref().is_ok_and(|b| runs_from_archive(b)) {
+        tell("NewsRO a fost pornit direct din arhivă, dintr-un folder temporar pe care Windows îl golește.\n\nDezarhivează mai întâi tot folderul NewsRO într-un loc unde ai voie să salvezi fișiere (de exemplu Documente) și pornește NewsRO.exe de acolo.");
+        return false;
+    }
+    if let Err(e) = base.and_then(|b| portable::prepare(&b).map_err(|e| format!("{}\n{e}", b.display()))) {
         tell(&format!("NewsRO nu poate scrie în folderul în care se află.\n\nMută tot folderul într-un loc unde ai voie să salvezi fișiere (de exemplu Documente) și pornește din nou NewsRO.exe.\n\n{e}"));
         return false;
     }
@@ -84,6 +145,38 @@ pub fn ready() -> bool {
         return false;
     }
     true
+}
+
+fn stamp(format: &str) -> String {
+    newsro_core::dates::to_local(now_ms()).format(format).to_string()
+}
+
+/// Writes a problem down in the portable folder.
+fn note(text: &str) {
+    if let Some(places) = PLACES.get().filter(|_| PORTABLE) {
+        portable::note(&places.data, &stamp("%Y-%m-%d %H:%M:%S"), text);
+    }
+}
+
+/// NewsRO cannot start: says why and ends, instead of a window that never appears.
+pub fn give_up(reason: &str) -> ! {
+    note(&format!("Pornire oprită: {reason}"));
+    tell(&format!("NewsRO nu a putut porni.\n\n{reason}"));
+    std::process::exit(1)
+}
+
+/// An unexpected error is written in the portable folder; one that ends the window is also shown.
+pub fn watch_for_panics() {
+    if !PORTABLE {
+        return;
+    }
+    std::panic::set_hook(Box::new(|info| {
+        note(&format!("Eroare neașteptată: {info}"));
+        if std::thread::current().name() == Some("main") {
+            tell("NewsRO s-a oprit din cauza unei erori neașteptate. Pornește-l din nou; articolele salvate sunt la locul lor.\n\nDetaliile sunt în data\\jurnal.txt.");
+            std::process::exit(1);
+        }
+    }));
 }
 
 #[cfg(windows)]
@@ -106,21 +199,30 @@ mod tests {
 
     #[test]
     fn the_portable_layout_never_leaves_its_folder() {
-        let dir = PathBuf::from("stick").join(FOLDER);
+        let dir = PathBuf::from("stick").join("data");
         let p = inside(dir.clone());
         for path in [&p.data, &p.cache, &p.web, p.temp.as_ref().unwrap()] {
             assert!(path.starts_with(&dir), "{}", path.display());
         }
-        assert!(portable().unwrap().starts_with(std::env::current_exe().unwrap().parent().unwrap()));
+        assert_eq!(base().unwrap(), std::env::current_exe().unwrap().parent().unwrap());
     }
 
     #[test]
     fn the_portable_temp_is_used_only_while_a_window_opens() {
         let before = std::env::var_os("TEMP");
-        let dir = PathBuf::from("NewsRO-Date").join("temp");
+        let dir = PathBuf::from("data").join("temp");
         let seen = with_temp(Some(&dir), || (std::env::var_os("TEMP"), std::env::var_os("TMP")));
         assert_eq!(seen, (Some(dir.clone().into_os_string()), Some(dir.into_os_string())));
         assert_eq!(std::env::var_os("TEMP"), before);
+    }
+
+    #[test]
+    fn a_copy_inside_the_temp_folder_is_refused() {
+        let inside = std::env::temp_dir().join(format!("Temp1_NewsRO-Portabil-{}.zip", std::process::id())).join("NewsRO");
+        std::fs::create_dir_all(&inside).unwrap();
+        assert!(runs_from_archive(&inside));
+        assert!(!runs_from_archive(Path::new(env!("CARGO_MANIFEST_DIR"))));
+        std::fs::remove_dir_all(inside.parent().unwrap()).unwrap();
     }
 
     /// New code must ask `Places` for a folder instead of picking one of the account's.
