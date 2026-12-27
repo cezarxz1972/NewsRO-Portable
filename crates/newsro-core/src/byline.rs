@@ -135,7 +135,7 @@ fn agerpres_credit(doc: &Html, url: &str) -> Option<String> {
 
 fn credited(credit: &str) -> Option<String> {
     let mut roles: Vec<(String, Vec<String>)> = Vec::new();
-    for part in plain_text(credit).split(',') {
+    for part in plain_text(credit).split([',', ';']) {
         let name = match part.split_once(':') {
             Some((label, name)) => {
                 let label = label.rsplit(['-', '–']).next().unwrap_or(label);
@@ -234,6 +234,7 @@ mod tests {
             ("AGERPRES/ (AS - autori: Ion Popescu, Ana Ene, editor: Maria Ionescu)", "Ion Popescu, Ana Ene"),
             ("AGERPRES/(AS - redactor: Irinela Vișan, editor: Claudia Stănescu)", "Irinela Vișan"),
             ("AGERPRES/(AS - editor online: Andreea Preda)", "Andreea Preda"),
+            ("AGERPRES/(A - autor: Ion Popescu; editor: Maria Ionescu; editor online: Ana Pop)", "Ion Popescu"),
             ("AGERPRES", "agerpres.ro"),
         ] {
             assert_eq!(author(&page(credit), url).as_deref(), Some(name), "{credit}");
