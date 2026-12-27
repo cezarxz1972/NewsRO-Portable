@@ -53,7 +53,10 @@ Programul nu este semnat digital. Dacă politica firmei permite doar programe ap
 - **Stocare & Curățare automată** (Setări): live MB breakdown, 40/60/100 MB cap, Zilnic / La 3 zile / Săptămânal / Doar manual, "Curăță cache-ul acum", "Extinde indexul local". Saved articles, custom logos/sources, alert rules and settings are never deleted.
 - **Breaking acum / Subiectele zilei** (Astăzi): stories that at least four outlets published within 45 minutes, and the topics most outlets wrote about in the last 24 hours; a topic filters the page. Computed locally after each refresh.
 - **Cine a dat primul & ce unghi are** (under an article, or right-click > "Compară relatările"): the outlets in the order they published, with delay, length, quotes and a label (Clickbait / Documentat / Scurt), copied as Markdown. The other texts are read only while the list is on screen, two at a time.
-- **Alături** (`Ctrl+\`): two outlets' texts about the same story, side by side.
+- **Alături** (`Ctrl+\`): two outlets' texts about the same story, side by side; with tabs open, any two articles.
+- **Taburi**: `Ctrl`+click, the middle button or "Deschide în tab nou" opens a story beside the one being read, up to 8. Each tab keeps its place and its comparison; only the one in front has a page and a player. `Ctrl+Tab`, `Ctrl+1…8`, `Ctrl+W`, and `Ctrl+T` for a link.
+- **Previzualizare** (`Space`): `J` / `K` or the arrows go down a list, `Space` shows the first paragraphs, `Enter` opens, `S` saves.
+- **Cod QR pentru telefon** (the Reader's ••• menu): drawn on this computer, nothing is sent anywhere.
 - **Citate**, **Evoluția subiectului** (and "Cronologie" in search), **„Dosar: [Nume]"** (quotes, coverage per outlet and every article about a person or institution, exported as Markdown) and the **Fără clickbait** filter: all from the local archive, no AI service.
 - **Revista presei**: "Selectează" in search, Ediție pe dată and Articole salvate picks articles and exports them as CSV (opens correctly in Excel), a page to print or save as PDF, or Markdown.
 - **ACTUALIZAT > "Vezi ce s-a schimbat"**: the headline, the summary and the text before and after an outlet's edit, paragraph by paragraph and word by word, for articles that were open before the edit.
@@ -66,7 +69,7 @@ Programul nu este semnat digital. Dacă politica firmei permite doar programe ap
 - **Dosare**: saved filters (words, `"exact phrases"`, `SAU`, author, sources, categories) in the sidebar with an unread count, evaluated in the local index only. "Salvează ca dosar" makes one from a search.
 - **Alerte** (Setări, off by default): Windows notifications for watched words and sources, quiet hours, each story once, one summary above 3 at once. With a background check chosen (15/30/60 min) closing the window keeps NewsRO in the notification area; otherwise it exits as before.
 
-Keyboard (`F1` shows all): `Ctrl+K` search, `Ctrl+Shift+F` online search, `Ctrl+F` find in the open article, `F5`/`Ctrl+R` refresh, `Ctrl+S` save, `Ctrl +`/`Ctrl -` text size, `Esc` or `Alt+←` close the reader.
+Keyboard (`F1` shows all): `Ctrl+K` search, `Ctrl+Shift+F` online search, `Ctrl+F` find in the open article, `F5`/`Ctrl+R` refresh, `Ctrl+S` save, `Ctrl +`/`Ctrl -` text size, `Ctrl+Tab`/`Ctrl+W` next tab and close tab, `Space` quick look, `Esc` or `Alt+←` close the reader.
 
 ## Memory and battery design
 
@@ -85,7 +88,7 @@ Measured on Windows Server 2025 with the news open: 121–129 MB private memory,
 ```
 crates/newsro-core   pure Rust, no Tauri: networking, parsing, ranking, archives, SQLite, images
 src-tauri            the Tauri shell: commands, thumb/media protocols, power, WebView2 tuning
-ui                   index.html, styles.css, app.js, views.js, days.js (Briefing, Ediție pe dată, microsites), search.js, online.js, gathered.js (headline archive, name index), personal.js (own sites, folders, alerts, sync), editorial.js (topics, comparison, quotes, timeline, dossiers), extras.js, outlet logos, icons, hls.js (vendored)
+ui                   index.html, styles.css, app.js, views.js, days.js (Briefing, Ediție pe dată, microsites), search.js, online.js, gathered.js (headline archive, name index), personal.js (own sites, folders, alerts, sync), editorial.js (topics, comparison, quotes, timeline, dossiers), tabs.js, quicklook.js, extras.js, outlet logos, icons, hls.js (vendored)
 ```
 
 - `newsro-core` uses reqwest (rustls with ring, gzip, brotli, HTTP/2), quick-xml, scraper, rusqlite (bundled SQLite), image and chrono-tz (all dates are Europe/Bucharest).
