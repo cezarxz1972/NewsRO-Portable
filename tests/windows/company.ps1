@@ -42,7 +42,7 @@ $p = Start-App 'C:\Blocat\NewsRO.exe'
 $text = Read-Message
 if ($text -notmatch 'nu poate scrie') { throw "Unexpected message: $text" }
 if (-not $p.WaitForExit(10000)) { throw 'NewsRO stayed open after the message' }
-if (Test-Path C:\Blocat\NewsRO-Date) { throw 'It wrote into the read-only folder' }
+if ((Test-Path C:\Blocat\data) -or (Test-Path C:\Blocat\NewsRO-Date)) { throw 'It wrote into the read-only folder' }
 Say 'Folder without write access: explained, then closed'
 
 # 3. No WebView2 runtime: a clear message. (An empty folder stands in for the missing runtime.)
