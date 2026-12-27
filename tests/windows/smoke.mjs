@@ -192,7 +192,8 @@ await check('Comparison, topics, timeline and dossier', async () => {
 });
 
 /** Waits until a day page (`name` in `state`) has read all its outlets. */
-const dayRead = (name) => page.waitForFunction((n) => !state[n].reading && (state[n].data || state[n].error), name, { timeout: 150000 });
+// Știrile ProTV answers 32 pages in five minutes; a reading that has used them waits and goes on.
+const dayRead = (name) => page.waitForFunction((n) => !state[n].reading && (state[n].data || state[n].error), name, { timeout: 420000 });
 
 await check('Briefing', async () => {
   await view('briefing');
@@ -255,7 +256,7 @@ async function searchFor(text) {
 }
 async function archivesRead() {
   await sleep(1500);
-  await page.waitForFunction(() => search.data && !search.data.progress, null, { timeout: 120000 });
+  await page.waitForFunction(() => search.data && !search.data.progress, null, { timeout: 330000 });
   return page.evaluate(() => ({ found: search.data.found, video: search.data.videoCount, silent: search.data.outlets.filter((o) => o.state === 'failed').map((o) => `${o.source} (${o.text})`) }));
 }
 const told = (r) => `${r.found} articles, ${r.video} with video${r.silent.length ? `, silent: ${r.silent}` : ''}`;

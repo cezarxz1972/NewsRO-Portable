@@ -29,13 +29,13 @@ Save-Desktop 'desktop.png'
 Start-Monitor
 $log = Join-Path (Resolve-Path report) 'probe.log'
 $run = Start-AsTester (Get-Command node).Source "C:\Lucru\smoke.mjs `"$exe`" C:\Lucru\raport" $log
-$ended = $run.WaitForExit(18 * 60 * 1000)
+$ended = $run.WaitForExit(28 * 60 * 1000)
 Get-Content $log, "$log.err" -Encoding utf8 | Write-Host
 if (-not $ended) { Save-Desktop 'features.png' }
 $isolated = Stop-Monitor (Split-Path $exe), 'C:\Lucru\raport'
 Copy-Item C:\Lucru\raport\* report -Recurse
 if ($env:GITHUB_STEP_SUMMARY -and (Test-Path C:\Lucru\raport\rezumat.md)) { Get-Content C:\Lucru\raport\rezumat.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY }
-if (-not $ended) { throw 'The checks did not finish in 18 minutes' }
+if (-not $ended) { throw 'The checks did not finish in 28 minutes' }
 if ($run.ExitCode -ne 0) { throw 'A required check failed' }
 if (-not $isolated) { throw 'NewsRO.exe wrote outside its folder' }
 exit 0

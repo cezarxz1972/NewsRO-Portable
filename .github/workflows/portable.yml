@@ -87,7 +87,7 @@ jobs:
       matrix:
         part: [person, company, features]
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
